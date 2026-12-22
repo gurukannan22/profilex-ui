@@ -1,4 +1,4 @@
-/** Line icons for the stops, in journey order: start, thirteen places, contact. */
+/** Line icons for the stops, in journey order: start, twelve places, contact. */
 const PATHS: Record<string, string> = {
     start: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3.5 9.5c5 2.6 12 2.6 17 0M3.5 14.5c5 2.6 12 2.6 17 0',
     jipmer: 'M4 21V6.5L12 3l8 3.5V21M9.5 21v-4.5h5V21M12 7.5v5M9.5 10h5',
@@ -12,10 +12,9 @@ const PATHS: Record<string, string> = {
     central: 'M7 3.5h10A1.5 1.5 0 0 1 18.5 5v10A2.5 2.5 0 0 1 16 17.5H8A2.5 2.5 0 0 1 5.5 15V5A1.5 1.5 0 0 1 7 3.5M5.5 10.5h13M9 14h.01M15 14h.01M8 17.5L6 21M16 17.5l2 3.5',
     galent: 'M6 21V3.5h12V21M4 21h16M9.5 7h1M13.5 7h1M9.5 11h1M13.5 11h1M9.5 15h1M13.5 15h1M10.5 21v-2.5h3V21',
     neurealm: 'M3 21h18M5 21V8l6-3v16M11 21V10h8v11M14 13.5h2M14 17h2M8 10v.01M8 13.5v.01M8 17v.01',
-    sealink: 'M2 17h20M7 21V4M17 21V4M7 5L2 14M7 5l5 9M17 5l-5 9M17 5l5 9',
     siruseri: 'M3 20h18M5 20c0-8 3-13 7-16 4 3 7 8 7 16M9 20c0-6 1-10 3-13 2 3 3 7 3 13M6 13h12',
     contact: 'M3.5 6h17v12.5h-17zM3.5 7l8.5 6.5L20.5 7',
 };
 export function StopIcon({ id }: { id: string }) {
-    return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[id]} /></svg>;
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[id]} pathLength={1} /></svg>;
 }

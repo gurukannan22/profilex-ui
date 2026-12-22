@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import hillData from './data/arunachala.json';
 import { STOPS, lonAt, sideOf } from './stops';
-import { Geo, Inst, M, UNIT_BOX, UNIT_CYL, V3, palmTemplate, rng, span, surface, treeTemplate, water } from './kit';
+import { Geo, Inst, M, NOISE, UNIT_BOX, UNIT_CYL, V3, palmTemplate, rng, shared, span, surface, treeTemplate, water } from './kit';
 import { coachTemplate } from './places/central';
 
 export const R = 120;
@@ -26,7 +26,6 @@ export function placeMatrix(i: number) {
 }
 
 const centres = STOPS.map((_, i) => dirAt(THREE.MathUtils.degToRad(lonAt(i)), LAT * sideOf(i)));
-const SEA = STOPS.findIndex((s) => s.id === 'sealink');
 
 function hash(x: number, y: number, z: number) {
     let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647);
@@ -47,9 +46,8 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math
 
 const A0 = Math.atan(FLAT / TABLE), A1 = A0 + 0.06;
 /** Blends a surface into the flat table under each place. */
-function flatten(dir: THREE.Vector3, r: number, skip = -1, drop = 0) {
+function flatten(dir: THREE.Vector3, r: number, drop = 0) {
     for (let i = 0; i < centres.length; i++) {
-        if (i === skip) continue;
         const c = dir.dot(centres[i]);
         if (c < 0.9) continue;
         const a = Math.acos(Math.min(1, c)), w = 1 - smooth(A0, A1, a);
@@ -64,15 +62,12 @@ export function terrain(dir: THREE.Vector3) {
     h = h > 0 ? 0.35 + h * 0.75 : h * 1.3;
     const m = smooth(0.56, 0.75, n) * noise(dir.x * 22, dir.y * 22, dir.z * 22);
     h += m * 4;
-    // Open sea around the Sea Link.
-    const sea = Math.acos(Math.min(1, dir.dot(centres[SEA])));
-    h = h + (-5 - h) * (1 - smooth(0.3, 0.55, sea));
     // Dry land around each place, so its surroundings hide the lowered water sheet.
-    for (let i = 0; i < centres.length; i++) if (i !== SEA) {
+    for (let i = 0; i < centres.length; i++) {
         const c = dir.dot(centres[i]);
         if (c > 0.8) h += (Math.max(h, 0.7) - h) * (1 - smooth(A1 + 0.08, A1 + 0.18, Math.acos(Math.min(1, c))));
     }
-    let r = flatten(dir, R + h, SEA, 0.07);
+    let r = flatten(dir, R + h, 0.07);
     // Railway embankment.
     const lat = Math.abs(Math.asin(dir.y));
     r += (RAIL_R - 0.42 - r) * (1 - smooth(0.012, 0.045, lat));
@@ -109,7 +104,7 @@ const pointOnTrack = (lon: number, off = 0, up = 0) => dirAt(lon, off / R).multi
 
 export function buildPlanet(lite: boolean) {
     const group = new THREE.Group();
-    const plain = surface('plain');
+    const plain = surface('far');
     const land = new THREE.Mesh(cubeSphere(lite ? 110 : 190, terrain, (d, r, c) => {
         const h = r - R, n = noise(d.x * 9, d.y * 9, d.z * 9), k = noise(d.x * 40, d.y * 40, d.z * 40);
         c.copy(GRASS).lerp(PADDY, smooth(0.45, 0.6, n)).lerp(DRY, smooth(0.62, 0.74, noise(d.x * 6 + 4, d.y * 6, d.z * 6)));
@@ -120,12 +115,10 @@ export function buildPlanet(lite: boolean) {
     land.receiveShadow = true;
     group.add(land);
 
-    // One sea for the whole planet; it runs level under the Sea Link.
+    // One sheet of water for the whole planet, lowered under each place.
     group.add(water(cubeSphere(lite ? 60 : 96, (d) => {
-        const c = d.dot(centres[SEA]);
-        const w = c > 0.8 ? 1 - smooth(A0, A0 + 0.22, Math.acos(Math.min(1, c))) : 0;
-        let r = R - 0.9 + (TABLE / Math.max(c, 0.5) - R + 0.9) * w;
-        for (let i = 0; i < centres.length; i++) if (i !== SEA) {
+        let r = R - 0.9;
+        for (let i = 0; i < centres.length; i++) {
             const k = d.dot(centres[i]);
             if (k > 0.8) r = Math.min(r, TABLE - 3 + (r - TABLE + 3) * smooth(A1 + 0.02, A1 + 0.16, Math.acos(Math.min(1, k))));
         }
@@ -136,7 +129,7 @@ export function buildPlanet(lite: boolean) {
 
     // Woods, palms and farmhouses between the stops.
     const r = rng(3), d = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
-    const tree = new Inst(treeTemplate(1, false), surface('leaf')), palm = new Inst(palmTemplate(!lite), plain), hut = new Inst(UNIT_BOX, plain), roofG = new Geo();
+    const tree = new Inst(treeTemplate(1, false), surface('leaf')), palm = new Inst(palmTemplate(false), surface('leaf')), hut = new Inst(UNIT_BOX, plain), roofG = new Geo();
     roofG.taper(0, 0, 0, 1.25, 1.25, 1.25, 0.1, 0.55, '#ffffff');
     const roof = new Inst(roofG.template(), plain);
     const put = (h: number, sx: number, sy: number, sz: number, lift = 0) => {
@@ -155,7 +148,7 @@ export function buildPlanet(lite: boolean) {
         const h = terrain(d) - R;
         if (h < 0.15 || fbm(d, 7) < (i % 2 ? 0.34 : 0.44) + r() * 0.12) continue;
         if (h < 1.2 && r() < 0.6) palm.push(put(R + h, 2.4, 2.3 + r() * 1.3, 2.4));
-        else { const s = 1.5 + r() * 1.3; tree.push(put(R + h - 0.05, s, s * (0.9 + r() * 0.35), s), ['#5f8a3e', '#7c9b48', '#486f36', '#8fa650'][i % 4]); }
+        else { const s = 1.5 + r() * 1.3; tree.push(put(R + h - 0.05, s, s * (0.9 + r() * 0.35), s), ['#e3ecc9', '#cddcae', '#b6cd9b', '#f0eac4'][i % 4]); }
     }
     for (let v = 0; v < 46; v++) {
         const lon = r() * 6.28, lat = (r() < 0.5 ? -1 : 1) * (0.06 + r() * r() * 0.5);
@@ -240,7 +233,7 @@ function buildHill(lite: boolean) {
     mesh.castShadow = mesh.receiveShadow = true;
     const out = new THREE.Group();
     const bush = new Inst(treeTemplate(6, false), surface('leaf'), false), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    for (const s of lite ? spots.filter((_, j) => j % 2) : spots) bush.push(new THREE.Matrix4().compose(s.p, q.setFromUnitVectors(up, s.p.clone().normalize()), new THREE.Vector3(s.s, s.s, s.s)), '#587a3a');
+    for (const s of lite ? spots.filter((_, j) => j % 2) : spots) bush.push(new THREE.Matrix4().compose(s.p, q.setFromUnitVectors(up, s.p.clone().normalize()), new THREE.Vector3(s.s, s.s, s.s)), '#c3d3a2');
     out.add(mesh, bush.build());
     return out;
 }
@@ -270,23 +263,24 @@ function buildTrain(basis: (lon: number, o: number, h: number) => THREE.Matrix4)
     return { group: train, set, length: step * 9 };
 }
 
+/** A thin shell of weather: broken cloud, thicker in places, with lit tops. */
 function buildClouds() {
-    const r = rng(21);
-    const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.94, emissive: '#8a94ad', emissiveIntensity: 0.18 });
-    const puff = new THREE.IcosahedronGeometry(1, 3);
-    const list: THREE.Matrix4[] = [];
-    const d = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
-    for (let i = 0; i < 30; i++) {
-        dirAt(r() * 6.28, (r() - 0.5) * 2.4, d);
-        q.setFromUnitVectors(up, d);
-        const base = new THREE.Matrix4().compose(d.clone().multiplyScalar(R + 21 + r() * 7), q.clone(), new THREE.Vector3(1, 1, 1));
-        const n = 5 + Math.floor(r() * 5), size = 2 + r() * 1.8;
-        for (let k = 0; k < n; k++) {
-            const x = (k - n / 2) * size * 0.85, s = size * (0.65 + 0.75 * Math.sin((Math.PI * (k + 0.6)) / n));
-            list.push(base.clone().multiply(M(x, s * 0.28, (r() - 0.5) * size, 0, s, s * 0.62, s * 0.85)));
-        }
-    }
-    const mesh = new THREE.InstancedMesh(puff, mat, list.length);
-    list.forEach((m, i) => mesh.setMatrixAt(i, m));
+    const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, depthWrite: false, emissive: '#aab6d0', emissiveIntensity: 0.22 });
+    mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uTime = shared.uTime;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vD;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = normalize(position);');
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', `#include <common>
+                varying vec3 vD; uniform float uTime;
+                ${NOISE}
+                float puff(vec3 p){ p += .55*vec3(vnoise(p*1.7), vnoise(p*1.7+5.), vnoise(p*1.7+9.)); return vnoise(p)*.5+vnoise(p*2.2)*.26+vnoise(p*4.7)*.14+vnoise(p*10.)*.07+vnoise(p*21.)*.04; }`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+                vec3 cp = vD*vec3(5.,7.,5.) + uTime*.012; float cd = puff(cp), cover = smoothstep(.42,.62,vnoise(vD*2.3+4.));
+                diffuseColor.a *= smoothstep(.56-.04*cover,.76,cd)*mix(.25,1.,cover);
+                if (diffuseColor.a < .004) discard;`)
+            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+                { vec3 g = vec3(puff(cp+vec3(.07,0.,0.)), puff(cp+vec3(0.,.07,0.)), puff(cp+vec3(0.,0.,.07)))-cd; normal = normalize(normal - mat3(viewMatrix)*g*5.); }`);
+    };
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(R + 13, 96, 64), mat);
     return { mesh, mat };
 }

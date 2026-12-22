@@ -7,7 +7,7 @@
     "resumeUrl": "/resume.pdf"
   },
   "about": {
-    "summary": "Hi, I’m Guru Kannan – Java whisperer by day, tech mentor by passion. Currently building scalable backend systems at TCS, and shaping tomorrow’s tech talent through my upskilling venture Ednue Technologies. Previously at Neurealm, I juggled Perl scripts and Java microservices like a backend ninja."
+    "summary": "Hi, I’m Guru Kannan, a Java developer who turns heavy legacy systems into fast microservices. At TCS I move Citi Bank’s trade processors to Java services on AWS, Kubernetes and OpenShift. Before that, at Neurealm, I built UPI payment services for Aditya Birla Capital Digital. I also mentor new developers through my upskilling venture, Ednue Technologies."
   },
   "skills": {
     "core": [
@@ -15,46 +15,74 @@
       "Spring Boot",
       "Microservices",
       "REST APIs",
-      "Hibernate"
+      "SQL",
+      "Kafka",
+      "Solace",
+      "JMS"
     ],
     "supporting": [
-      "Kafka",
+      "AWS",
+      "Kubernetes",
+      "OpenShift",
+      "Docker",
+      "Jenkins",
+      "TeamCity",
+      "Harness",
+      "Gradle",
+      "Maven",
       "Git",
-      "Grafana",
+      "Oracle",
+      "SQL Server",
+      "MySQL",
+      "MongoDB",
+      "Redis",
       "Firebase",
-      "PostgreSQL"
+      "JUnit",
+      "Cucumber",
+      "Grafana",
+      "Dynatrace",
+      "AutoSys"
     ],
     "exposure": [
+      "React.js",
+      "JavaScript",
+      "Tailwind CSS",
+      "Red Hat DMN",
+      "GCP",
+      "Postman",
+      "Hibernate",
+      "PostgreSQL",
       "Perl",
       "Linux",
-      "AI/ML",
-      "Prompt Engineering"
+      "Claude Code",
+      "Codex",
+      "GitHub Copilot",
+      "Devin"
     ]
   },
   "experiences": [
     {
       "id": "tcs-2025",
-      "role": "Associate Software Engineer",
+      "role": "Systems Engineer",
       "company": "Tata Consultancy Services",
       "duration": "Apr 2025 - Present",
       "logo": "https://drive.google.com/file/d/1r7f4po5IU4cleb303nwMuY2i4iPbXci0/view?usp=sharing",
       "responsibilities": [
-        "Designing Trade Processors and systems for Citi Bank.",
-        "Developing scalable backend microservices using Java and Spring Boot.",
-        "Implemented REST APIs and handled data persistence with Hibernate."
+        "Moving four legacy OASYS trade processors for Citi Bank to Java microservices. Each handles over 100,000 trades a day, more than 400,000 together.",
+        "Running the services on AWS ECS, Kubernetes and OpenShift, with Solace and JMS carrying the messages.",
+        "Building and releasing with Jenkins, TeamCity and Harness, on SQL Server, Oracle and MongoDB, with AutoSys jobs and Grafana dashboards."
       ]
     },
     {
       "id": "neurealm-2023",
-      "role": "Software Engineer",
+      "role": "Java Developer",
       "company": "Neurealm (Formerly GS Lab | GAVS Technologies)",
       "duration": "Mar 2023 - Jan 2025",
       "logo": "https://drive.google.com/file/d/1Zg5nfTv__sPs7SYIHiEEyw5NDEvrAbpN/view?usp=drive_link",
       "responsibilities": [
-        "Played a pivotal role in the ABCD Aditya Birla Capital Digital (UPI Payments) project.",
-        "Developed Wrapper microservices using Java and Spring Boot.",
-        "Utilized Git for version control, Grafana for monitoring, and Firebase for backend services.",
-        "Collaborated with cross-functional teams for seamless integration."
+        "Built five Spring Boot microservices end to end for UPI payments in ABCD, the Aditya Birla Capital Digital app.",
+        "Delivered UPI Circle and AutoPay for UPI Lite, both shown at Global Fintech Fest 2024.",
+        "Worked with Kafka, Redis, MySQL and Firebase, deployed through Jenkins to Kubernetes on EC2, and watched over it all with Grafana and Dynatrace."
       ]
     },
     {
@@ -71,13 +99,13 @@
     {
       "id": "galent-2022",
       "role": "Contract Consultant",
-      "company": "Galent India (Formerly DiamondPick), for Neurealm",
+      "company": "Galent India (Formerly DiamondPick), at GS Lab | GAVS",
       "duration": "Sep 2022 - Mar 2023",
       "logo": "https://drive.google.com/file/d/1oSxmd91T_h67ofU_5DmM14gH5IKvzQtk/view?usp=drive_link",
       "responsibilities": [
-        "Contributed to the Athenahealth Rules 2.0 Migration project.",
-        "Developed and implemented Perl scripts utilizing RedHat DMN and aNet architecture.",
-        "Troubleshoot and debugged migration processes in a Linux environment."
+        "Worked on the athenahealth Rules 2.0 migration, moving its rules to Red Hat DMN with Perl scripts on Linux.",
+        "Built parts of its React.js front end.",
+        "Tested the moved rules with JUnit, Cucumber, JSON comparisons and regression runs."
       ]
     }
   ],
@@ -133,7 +161,7 @@
       "date": "Sep 2024",
       "associatedWith": "Neurealm",
       "associatedWithLogo": "https://drive.google.com/file/d/1Zg5nfTv__sPs7SYIHiEEyw5NDEvrAbpN/view?usp=drive_link",
-      "description": "Received the ABCD Edge Award from our esteemed client, Aditya Birla Capital, in recognition of my contributions to the UPI-Lite Auto-Top-up and Delegate Payments projects. This recognition highlights the strong collaboration between Aditya Birla Capital and GAVS Technologies in delivering innovative and impactful solutions.",
+      "description": "Given by our client, Aditya Birla Capital Digital, for UPI Circle (Delegate Payments) and AutoPay for UPI Lite, both shown at Global Fintech Fest 2024. The award was handed over at our office.",
       "certificate": ""
     },
     {
@@ -143,7 +171,7 @@
       "date": "Aug 2024",
       "associatedWith": "Neurealm",
       "associatedWithLogo": "https://drive.google.com/file/d/1Zg5nfTv__sPs7SYIHiEEyw5NDEvrAbpN/view?usp=drive_link",
-      "description": "Thrilled to receive the Spot Recognition Award for Going Above & Beyond in unveiling and deploying new features for the ABCD Aditya Birla Capital Digital App at Global Fintech Fest (#GFF2024) last August.",
+      "description": "For going above and beyond to release new ABCD app features in time for Global Fintech Fest 2024. Handed over at our office.",
       "image": ""
     },
     {

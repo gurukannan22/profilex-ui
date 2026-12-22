@@ -43,7 +43,7 @@ export const STOPS: Stop[] = [
         where: 'Gorimedu, Puducherry', label: 'Born',
         view: { target: [-112, 8, 46], dist: 178, az: 246, el: 15 },
         tall: { target: [-120, 8, 45], dist: 175, az: 250, el: 14 },
-        light: { sun: [196, 38], sunColor: '#ffdcae', sunPower: 3.8, sky: '#4a86c4', horizon: '#f2dcb8', ground: '#8a7a55', hemi: 1.15, exposure: 0.92, night: 0 },
+        light: { sun: [196, 38], sunColor: '#ffdcae', sunPower: 3.8, sky: '#3f82c6', horizon: '#e4dfd0', ground: '#8a7a55', hemi: 1.15, exposure: 0.92, night: 0 },
         pois: [
             { id: 'gate', name: 'Main gate', fact: 'Two concrete ribs cross under an arched canopy, with the name in Tamil, Hindi and English above. The model keeps its mapped 33 m width.', view: { target: [-157, 6, 72], dist: 58, az: 248, el: 6 } },
             { id: 'emergency', name: 'Emergency block', fact: 'The casualty block sits on its mapped footprint, with the raised entrance bay and red cross board copied from photographs.', view: { target: [78, 11, -78], dist: 110, az: 215, el: 11 } },
@@ -56,7 +56,7 @@ export const STOPS: Stop[] = [
         where: 'Near Tirukovilur', label: 'Native village',
         view: { target: [12, 2, 14], dist: 112, az: 158, el: 19 },
         tall: { target: [14, 3, 22], dist: 88, az: 160, el: 16 },
-        light: { sun: [112, 34], sunColor: '#ffdcae', sunPower: 3.8, sky: '#4a86c4', horizon: '#f2dcb8', ground: '#8a7a55', hemi: 1.15, exposure: 0.92, night: 0 },
+        light: { sun: [112, 34], sunColor: '#ffdcae', sunPower: 3.8, sky: '#3f82c6', horizon: '#e4dfd0', ground: '#8a7a55', hemi: 1.15, exposure: 0.92, night: 0 },
         pois: [
             { id: 'home', name: 'Family home', fact: 'White walls with a green band, a chevron strip up the stair tower and a kolam at the steps, modelled from photographs. Its spot in the village is not the real one.', view: { target: [14, 3.4, 32], dist: 27, az: 163, el: 9 } },
             { id: 'kovil', name: 'Village temple', fact: 'A small painted temple at the north end of the street, with a stepped tower over the shrine.', view: { target: [-6, 5, -112], dist: 42, az: 150, el: 12 } },
@@ -121,7 +121,7 @@ export const STOPS: Stop[] = [
         where: 'Arunai Engineering College', label: 'College',
         view: { target: [2, 4, -8], dist: 142, az: 84, el: 14 },
         tall: { target: [0, 5, -10], dist: 120, az: 86, el: 13 },
-        light: { sun: [118, 34], sunColor: '#ffdcae', sunPower: 3.8, sky: '#4a86c4', horizon: '#f2dcb8', ground: '#8a7a55', hemi: 1.15, exposure: 0.92, night: 0 },
+        light: { sun: [118, 34], sunColor: '#ffdcae', sunPower: 3.8, sky: '#3f82c6', horizon: '#e4dfd0', ground: '#8a7a55', hemi: 1.15, exposure: 0.92, night: 0 },
         pois: [
             { id: 'front', name: 'Colonnaded front', fact: 'The pink front block bends around a circular lawn. White columns and a pediment mark the entrance.', view: { target: [-8, 5, -11], dist: 46, az: 101, el: 8 } },
             { id: 'rotunda', name: 'Glass rotunda', fact: 'Curved blue glazing under a white ringed turret, on the south side of the lawn.', view: { target: [-13, 8, 74], dist: 46, az: 20, el: 9 } },
@@ -167,28 +167,16 @@ export const STOPS: Stop[] = [
         ],
     },
     {
-        id: 'neurealm', scale: 0.154, yaw: 0, msl: null,
+        id: 'neurealm', scale: 0.149, yaw: 0, msl: null,
         board: { ta: 'சோழிங்கநல்லூர்', hi: 'शोलिंगनल्लूर', en: 'Sholinganallur' },
-        where: 'Futura Tech Park, Chennai', label: 'Neurealm',
-        view: { target: [-40, 12, -6], dist: 225, az: 146, el: 17 },
-        tall: { target: [-60, 16, -10], dist: 205, az: 150, el: 15 },
-        light: { sun: [140, 40], sunColor: '#ffdcae', sunPower: 3.8, sky: '#4a86c4', horizon: '#f2dcb8', ground: '#8a7a55', hemi: 1.15, exposure: 0.92, night: 0 },
+        where: 'GS Lab | GAVS, Chennai', label: 'Neurealm',
+        view: { target: [-44, 7, 4], dist: 84, az: 214, el: 12 },
+        tall: { target: [-52, 8, 4], dist: 88, az: 218, el: 14 },
+        light: { sun: [236, 40], sunColor: '#fff0d8', sunPower: 4, sky: '#3a80c6', horizon: '#d6e5ea', ground: '#80804f', hemi: 1.25, exposure: 0.88, night: 0 },
         pois: [
-            { id: 'tower', name: 'Neurealm’s floor', fact: 'The office is on the 7th floor of Block B, marked here by the orange lines.', view: { target: [-72, 24, -10], dist: 85, az: 165, el: 8 } },
-            { id: 'prow', name: 'Glass corner', fact: 'Green glazing wraps the corner of the east block, against white walls with punched windows.', view: { target: [22, 18, -10], dist: 72, az: 128, el: 7 } },
-            { id: 'road', name: 'Old Mahabalipuram Road', fact: 'The IT corridor’s main road, with the elevated metro line above it.', view: { target: [160, 6, 30], dist: 130, az: 120, el: 16 } },
-        ],
-    },
-    {
-        id: 'sealink', scale: 0.079, yaw: 0, msl: null,
-        board: { ta: 'பாந்த்ரா–வொர்லி', hi: 'बांद्रा–वरळी', en: 'Bandra–Worli' },
-        where: 'Sea Link, Mumbai', label: 'Awards',
-        view: { target: [20, 46, 0], dist: 330, az: 222, el: 7 },
-        light: { sun: [262, 7], sunColor: '#ffb48a', sunPower: 1.3, sky: '#101d49', horizon: '#a8626a', ground: '#1c2340', hemi: 0.85, exposure: 1.12, night: 1 },
-        pois: [
-            { id: 'tower', name: 'Twin towers', fact: 'Each carriageway has its own 128 m concrete tower. Four legs flare out to deck level, then join into one shaft.', view: { target: [0, 66, 0], dist: 170, az: 238, el: 4 } },
-            { id: 'stays', name: '264 stay cables', fact: 'The cables meet the deck every 6 m and hold up two main spans of 250 m each.', view: { target: [40, 58, 12], dist: 92, az: 262, el: 16 } },
-            { id: 'deck', name: 'Eight lanes', fact: 'All eight lanes opened in March 2010. The viaduct piers stand 50 m apart.', view: { target: [-150, 26, 0], dist: 110, az: 285, el: 14 } },
+            { id: 'front', name: 'Curved glass front', fact: 'A bowed bay of blue glass between white walls faces Old Mahabalipuram Road, with silver panels above and below it.', view: { target: [-68, 8, 6], dist: 52, az: 203, el: 10 } },
+            { id: 'side', name: 'Parking under the bays', fact: 'More glass bays run down the long side, over an open parking floor on orange-footed piers.', view: { target: [-30, 6, 15], dist: 30, az: 224, el: 6 } },
+            { id: 'garden', name: 'Garden and railings', fact: 'White gateposts, iron railings, a clipped hedge and palms line the road, as in the photograph.', view: { target: [-78, 3.4, 10], dist: 24, az: 210, el: 9 } },
         ],
     },
     {

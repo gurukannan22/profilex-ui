@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { Place, shared } from './kit';
+import { NOISE, Place, loadTextures, shared } from './kit';
+import { createPost } from './post';
 import { Light, SPACE_LIGHT, STOPS, View, lonAt } from './stops';
 import { R, buildPlanet, dirAt, placeMatrix } from './planet';
 import { buildCentral } from './places/central';
 import { buildTemple } from './places/temple';
 import { buildSiruseri } from './places/siruseri';
-import { buildSeaLink } from './places/sealink';
 import { buildJipmer } from './places/jipmer';
 import { buildMelandal } from './places/melandal';
 import { buildKabilar, buildKcsm, buildLakshmi, buildSky } from './places/schools';
@@ -14,7 +14,7 @@ import { buildGalent, buildNeurealm } from './places/offices';
 
 const MAKERS: Record<string, (lite: boolean) => Place> = {
     jipmer: buildJipmer, melandal: buildMelandal, lakshmi: buildLakshmi, kcsm: buildKcsm, kabilar: buildKabilar, sky: buildSky, arunai: buildArunai,
-    temple: buildTemple, central: buildCentral, galent: buildGalent, neurealm: buildNeurealm, sealink: buildSeaLink, siruseri: buildSiruseri,
+    temple: buildTemple, central: buildCentral, galent: buildGalent, neurealm: buildNeurealm, siruseri: buildSiruseri,
 };
 
 /** Stop 0 is the whole planet, then the places in order; the last is the planet again, for contact. */
@@ -26,10 +26,24 @@ type Hooks = {
     onProgress: (done: number, total: number) => void;
     onArrive: (stop: number) => void;
     onLeave: () => void;
+    /** The device cannot keep up, so the page should drop its own costly effects. */
+    onSlow: () => void;
+    /** Called on every frame of a trip, with k running from 0 to 1. */
+    onTravel: (from: number, to: number, k: number) => void;
 };
+/** Fair-weather cloud over a direction; q is the sky flattened onto a plane. */
+const CLOUDS = /* glsl */ `
+    float billow(vec3 q){ return vnoise(q)*.52+vnoise(q*2.1+3.)*.27+vnoise(q*4.3+7.)*.14+vnoise(q*9.1)*.07; }
+    vec4 clouds(vec3 n, float e, vec3 up, vec3 sun, float drift){
+        if (e < .015) return vec4(0.);
+        vec3 q = (n-up*e)/(e+.16)*1.15 + up*drift + drift*.7;
+        float a = billow(q), b = billow(q+sun*.22), k = smoothstep(.5,.74,a);
+        return vec4(vec3(1.)-vec3(.34,.29,.22)*smoothstep(-.06,.12,b-a+k*.05), k*smoothstep(.015,.2,e));
+    }`;
 type Pose = { pos: THREE.Vector3; at: THREE.Vector3; up: THREE.Vector3 };
 
 const rad = THREE.MathUtils.degToRad;
+const bearing = (az: number, el: number, out = new THREE.Vector3()) => out.set(Math.sin(rad(az)) * Math.cos(rad(el)), Math.sin(rad(el)), -Math.cos(rad(az)) * Math.cos(rad(el)));
 const ease = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -46,6 +60,8 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     let ratio = Math.min(devicePixelRatio, lite ? 1.5 : 2);
     renderer.setPixelRatio(ratio);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const post = lite ? null : createPost(renderer);
+    let shading = !lite, eased = false;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -63,16 +79,18 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     const hemi = new THREE.HemisphereLight('#fff', '#888', 1);
     scene.add(sun, sun.target, hemi);
 
-    const skyU = { zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, up: { value: new THREE.Vector3(0, 1, 0) }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, space: { value: 1 }, stars: { value: 1 }, dip: { value: 0 } };
+    const skyU = { zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, up: { value: new THREE.Vector3(0, 1, 0) }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, space: { value: 1 }, stars: { value: 1 }, dip: { value: 0 }, drift: shared.uTime };
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: skyU,
         vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=(projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.)).xyww; }',
-        fragmentShader: `varying vec3 d; uniform vec3 zenith,horizon,up,sunDir,sunCol; uniform float space,stars,dip;
+        fragmentShader: `varying vec3 d; uniform vec3 zenith,horizon,up,sunDir,sunCol; uniform float space,stars,dip,drift;
+            ${NOISE}${CLOUDS}
             float h(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
             void main(){ vec3 n=normalize(d); float e=dot(n,up)+dip;
-              vec3 air=mix(horizon,zenith,pow(smoothstep(-.02,.55,e),.7));
+              vec3 air=mix(horizon,zenith,pow(smoothstep(-.02,.42,e),.6));
               float s=max(dot(n,sunDir),0.);
               air+=sunCol*(pow(s,9.)*.16+pow(s,90.)*.35+smoothstep(.9993,.9997,s)*3.);
+              if (space < .98) { vec4 cl = clouds(n,e,up,sunDir,drift*.006); float day = clamp(dot(sunCol,vec3(.4))*1.2,0.,1.); air = mix(air, cl.rgb*mix(horizon,sunCol,.55)*(1.05+.5*pow(s,6.))*day, cl.a*.86); }
               vec3 deep=mix(zenith*1.5,horizon*.8,smoothstep(-.9,.9,n.y*.8+n.x*.45));
               deep+=sunCol*pow(s,4.)*.1;
               vec3 c=mix(air,deep,space);
@@ -95,13 +113,20 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     }));
     scene.add(halo);
 
-    // Soft sky reflections for glass, water and metal.
+    // What glass, water and metal reflect: the same sky, clouds and sun, over a hazy skyline.
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const envFor = (l: Light) => {
+    const envFor = (l: Light, clear: boolean) => {
         const s = new THREE.Scene();
-        const m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(l.sky) }, b: { value: new THREE.Color(l.horizon) }, g: { value: new THREE.Color(l.ground) } },
+        const m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(l.sky) }, b: { value: new THREE.Color(l.horizon) }, g: { value: new THREE.Color(l.ground) }, sun: { value: bearing(l.sun[0], l.sun[1]) }, sc: { value: new THREE.Color(l.sunColor) }, on: { value: clear ? 1 : 0 } },
             vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-            fragmentShader: 'varying vec3 d; uniform vec3 a,b,g; void main(){ float e=normalize(d).y; gl_FragColor=vec4(e>0.?mix(b,a,pow(e,.5)):mix(b*.7,g*.5,clamp(-e*4.,0.,1.)),1.); }' });
+            fragmentShader: `varying vec3 d; uniform vec3 a,b,g,sun,sc; uniform float on; ${NOISE}${CLOUDS}
+                void main(){ vec3 n=normalize(d); float e=n.y; vec3 up=vec3(0.,1.,0.);
+                  vec3 sky=mix(b,a,pow(clamp(e,0.,1.),.5)); vec4 c=clouds(n,e,up,sun,0.); sky=mix(sky,c.rgb*mix(b,sc,.5)*1.15,c.a*on);
+                  sky+=sc*pow(max(dot(n,sun),0.),60.)*2.5*on;
+                  float az=atan(n.x,n.z)*9., roof=.03+.07*h13(vec3(floor(az*2.),1.,1.))*step(.35,h13(vec3(floor(az*2.),4.,2.)))+.03*vnoise(vec3(az*3.,0.,0.));
+                  vec3 land=mix(g*.55,b*.5,smoothstep(-.2,.08,e));
+                  vec3 k=mix(land,sky,smoothstep(roof-.006,roof+.006,mix(e+.03,e,on)));
+                  gl_FragColor=vec4(on>.5?k:(e>0.?sky:mix(b*.7,g*.5,clamp(-e*4.,0.,1.))),1.); }` });
         s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), m));
         return pmrem.fromScene(s).texture;
     };
@@ -110,6 +135,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     const total = 3;
     hooks.onProgress(0, total);
     await nextFrame();
+    await loadTextures();
     const planet = buildPlanet(lite);
     scene.add(planet.group, planet.train.group, planet.clouds.mesh);
     const places = STOPS.map((_, i) => {
@@ -130,7 +156,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     const first = STOPS.findIndex((s) => s.id === location.hash.slice(1));
     for (const [n, i] of [Math.max(0, first), Math.max(0, first) + 1].entries()) { hooks.onProgress(n + 1, total); await nextFrame(); ensure(i); }
     const lights: Light[] = [SPACE_LIGHT, ...STOPS.map((s) => s.light), { ...SPACE_LIGHT, sun: [230, 20], sunColor: '#ffb27c' }];
-    const envs = lights.map(envFor);
+    const envs = lights.map((l, i) => envFor(l, isPlace(i)));
     pmrem.dispose();
 
     /* ---------- camera ---------- */
@@ -142,7 +168,6 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     const insetNow = { x: 0, y: 0 };
     let idle = 0;
 
-    const bearing = (az: number, el: number, out = new THREE.Vector3()) => out.set(Math.sin(rad(az)) * Math.cos(rad(el)), Math.sin(rad(el)), -Math.cos(rad(az)) * Math.cos(rad(el)));
     const fit = () => { const a = canvas.clientWidth / canvas.clientHeight; return a < 1 ? 1 + (1 - a) * 0.75 : 1; };
 
     const poseOf = (i: number, v: View): Pose => {
@@ -260,8 +285,8 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    const v = new THREE.Vector3();
-    let arrived = -1, quiet = 0;
+    const v = new THREE.Vector3(), turn = new THREE.Quaternion(), turned = new THREE.Euler();
+    let arrived = -1, quiet = 0, drawn: { triangles: number; calls: number } = renderer.info.render;
     const frame = (dt: number, time: number) => {
         shared.uTime.value = calm.matches ? 0 : time;
         // Where are we?
@@ -270,6 +295,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
             trip.t = Math.min(1, trip.t + (dt * trip.speed) / trip.dur);
             const t = trip.t, end = poseOf(trip.to, now);
             trainLon = trip.lon0 + (trip.lon1 - trip.lon0) * ease(clamp01((t - 0.04) / 0.86));
+            hooks.onTravel(trip.from, trip.to, ease(clamp01((t - 0.04) / 0.86)));
             if (trip.ride) {
                 const c = chase(trainLon);
                 pose = t < 0.3 ? blend(trip.a, c, ease(t / 0.3)) : t > 0.7 ? blend(c, end, ease((t - 0.7) / 0.3)) : c;
@@ -317,6 +343,8 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         const fog = scene.fog as THREE.FogExp2;
         fog.color.copy(cur.horizon).lerp(cur.sky, 0.25); fog.density = 0.0036 * (1 - clamp01(alt / 110));
         scene.environment = envs[stop]; scene.environmentIntensity = 0.55;
+        // Places stand at an angle on the globe, so their sky has to turn with them.
+        if (isPlace(stop)) { turned.setFromQuaternion(turn.copy(places[stop - 1].inv).invert()); scene.environmentRotation.set(-turned.x, -turned.y, -turned.z); } else scene.environmentRotation.set(0, 0, 0);
         planet.clouds.mat.opacity = 0.94 * clamp01((alt - 34) / 40); planet.clouds.mesh.visible = alt > 34;
         if (!calm.matches) planet.clouds.mesh.rotation.y = time * 0.004;
 
@@ -369,7 +397,9 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         }
 
         sky.position.copy(camera.position);
-        renderer.render(scene, camera);
+        const near = clamp01(1 - (alt - 60) / 60);
+        if (post && shading) drawn = post.render(scene, camera, isPlace(stop) && !trip ? 4.5 * STOPS[stop - 1].scale : 0.6, near);
+        else { renderer.render(scene, camera); drawn = renderer.info.render; }
 
         // Build one waiting place at a time while nothing is moving, the next stop first.
         quiet = trip || pointers.size ? 0 : quiet + dt;
@@ -391,7 +421,9 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         if (real < 0.3) { slow += real; frames++; }
         if (frames >= 50) {
             const avg = slow / frames;
-            if (avg > 0.03 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.82); resize(); }
+            if (avg > 0.03 && !eased) { eased = true; hooks.onSlow(); }
+            else if (avg > 0.03 && shading) shading = false;
+            else if (avg > 0.03 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.82); resize(); }
             slow = 0; frames = 0;
         }
         frame(dt, clock);
@@ -420,7 +452,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         setInset(x: number, y: number) { inset = { x, y }; },
         addMarker(m: Marker) { markers.add(m); return () => { markers.delete(m); }; },
         /** Draws one frame on demand (used with ?still for screenshots). */
-        step(dt = 0.016) { clock += dt; frame(dt, clock); return renderer.info.render; },
+        step(dt = 0.016) { clock += dt; frame(dt, clock); return { triangles: drawn.triangles, calls: drawn.calls }; },
         dispose() {
             running = false;
             cancelAnimationFrame(raf);
@@ -433,6 +465,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
             canvas.removeEventListener('wheel', wheel);
             scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); });
             envs.forEach((e) => e.dispose());
+            post?.dispose();
             renderer.dispose();
         },
     };
