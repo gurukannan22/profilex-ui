@@ -1,0 +1,129 @@
+/* Station name board yellow, coach blue and the cream stripe of the old express livery. */
+.world {
+  --board: #f2c11d; --coach: #17305f; --coach-deep: #0f2247; --cream: #f0e2b6; --ink: #000;
+  position: fixed; inset: 0; overflow: hidden; background: #0b1430; color: #fff;
+  font-family: var(--anek-latin), var(--anek-tamil), var(--anek-devanagari), sans-serif;
+  font-size: 1rem; line-height: 1.5;
+}
+.world button { font: inherit; color: inherit; cursor: pointer; }
+.world button:disabled { cursor: default; }
+.world :focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
+.canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.canvas:active { cursor: grabbing; }
+
+.top { position: absolute; inset: 0 0 auto; z-index: 3; display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; pointer-events: none; }
+.top > *, .top nav > * { pointer-events: auto; }
+.top nav { display: flex; gap: 8px; }
+.top a, .top button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 4px; background: rgb(15 34 71 / .82); }
+.top a:hover, .top button:hover:enabled { background: var(--coach); }
+.top .home { font-weight: 700; font-size: 1.125rem; }
+
+/* ---- the name board: the one loud thing on the page ---- */
+.board { display: grid; justify-items: center; text-align: center; background: var(--board); color: var(--ink); border: 3px solid var(--ink); outline: 5px solid var(--board); margin: 5px; padding: 14px 16px 10px; line-height: 1.15; }
+.ta { font: 700 1.5rem/1.6 var(--anek-tamil), sans-serif; }
+.hi { font: 600 1.3rem/1.35 var(--anek-devanagari), sans-serif; }
+.en { font-size: 2rem; font-weight: 800; font-stretch: 100%; letter-spacing: .01em; line-height: 1.15; }
+.msl { margin-top: 6px; padding-top: 5px; border-top: 2px solid var(--ink); font-size: .9375rem; font-weight: 600; min-width: 60%; }
+
+.panel { position: absolute; z-index: 2; left: 24px; top: 84px; width: 392px; max-height: calc(100dvh - 84px - 112px); display: flex; flex-direction: column; animation: in .45s cubic-bezier(.2, .8, .2, 1); }
+.panel[data-hero] { top: 0; bottom: 100px; margin: auto 0; height: fit-content; max-height: none; animation: none; }
+@keyframes in { from { transform: translateX(-110%); } }
+.portrait { width: 148px; height: auto; align-self: center; margin-bottom: -9px; }
+.body { background: var(--coach); border-top: 6px solid var(--cream); margin: 5px; margin-top: 0; padding: 20px; overflow-y: auto; min-height: 0; scrollbar-color: var(--cream) transparent; scrollbar-width: thin; }
+.body[hidden] { display: none; }
+.body p { max-width: 62ch; }
+.lead { font-size: 1.1875rem; line-height: 1.4; margin-bottom: 18px; }
+.primary, .secondary { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 0 18px; border-radius: 4px; font-weight: 700; }
+.primary { background: var(--board); color: var(--ink) !important; font-size: 1.125rem !important; font-weight: 700 !important; }
+.primary:hover:enabled, a.primary:hover { background: #ffd84a; }
+.primary i { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; background: var(--ink); transform-origin: 0 0; transition: transform .3s; }
+.secondary { margin-top: 10px; font-weight: 600; box-shadow: inset 0 0 0 1.5px rgb(240 226 182 / .55); }
+.secondary:hover { background: var(--coach-deep); }
+.hint { margin-top: 14px; font-size: .9375rem; color: #cfdaf0; text-align: center; }
+.fold { display: none; }
+
+.looks { display: flex; flex-wrap: wrap; gap: 8px; }
+.looks button { min-height: 40px; padding: 4px 12px; border-radius: 4px; background: var(--coach-deep); font-weight: 600; font-size: .9375rem; }
+.looks button:hover { background: #26457f; }
+.looks button[aria-pressed=true] { background: var(--cream); color: var(--ink); }
+.fact { margin: 12px 0 20px; min-height: 4.5em; color: #dfe7f7; }
+.body h3 { font-size: 1.5rem; font-weight: 700; line-height: 1.2; margin-bottom: 8px; }
+.body h4 { font-size: 1.125rem; font-weight: 700; margin: 22px 0 6px; }
+.body dl > div { margin-bottom: 8px; }
+.body dt { color: var(--cream); font-size: .9375rem; }
+.body li { padding: 10px 0; }
+.body li + li { border-top: 1px solid rgb(240 226 182 / .28); }
+.body li strong, .body li span, .body li small { display: block; }
+.body li strong { font-weight: 700; font-size: 1.0625rem; line-height: 1.3; }
+.body li small { font-size: .9375rem; color: var(--cream); }
+.body li p { margin-top: 6px; color: #dfe7f7; }
+.links { display: flex; gap: 20px; margin: 16px 0 4px; }
+.links a, .body details a { text-decoration: underline; text-underline-offset: 3px; padding: 8px 0; }
+.body details { margin-top: 16px; }
+.body summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+.body details p { font-size: .9375rem; margin-bottom: 8px; color: #dfe7f7; }
+
+/* ---- labels in the scene; positioned by the engine ---- */
+.marker { position: absolute; left: 0; top: 0; z-index: 1; opacity: 0; visibility: hidden; padding: 0; }
+.sign { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; background: var(--board); color: var(--ink); border: 2px solid var(--ink); outline: 2px solid var(--board); padding: 4px 12px 5px; font-weight: 700; line-height: 1.2; }
+.sign::after { content: ''; position: absolute; left: 50%; top: 100%; width: 3px; height: 14px; background: var(--ink); transform: translateX(-50%); }
+.sign small { display: block; font-size: .875rem; font-weight: 500; }
+.marker:hover .sign { background: #ffd84a; }
+.dot { position: absolute; width: 44px; height: 44px; transform: translate(-50%, -50%); display: grid; place-items: center; }
+.dot::after { content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--board); border: 3px solid var(--ink); }
+.marker[data-on] .dot::after { background: #fff; }
+.tip { position: absolute; left: 16px; top: 0; transform: translateY(-50%); white-space: nowrap; padding: 3px 10px; border-radius: 3px; background: rgb(15 34 71 / .88); font-size: .9375rem; font-weight: 600; opacity: 0; pointer-events: none; }
+.marker:hover .tip, .marker:focus-visible .tip { opacity: 1; }
+
+.riding { position: absolute; z-index: 2; left: 50%; bottom: 116px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 8px 8px 8px 20px; background: var(--coach); border-top: 5px solid var(--cream); white-space: nowrap; }
+.riding button { min-height: 44px; padding: 0 16px; background: var(--coach-deep); border-radius: 4px; font-weight: 600; }
+
+/* ---- line map ---- */
+.route { position: absolute; z-index: 3; left: 24px; right: 24px; bottom: 20px; display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: rgb(15 34 71 / .9); border-radius: 4px; }
+.step { flex: none; width: 48px; height: 48px; display: grid; place-items: center; background: var(--board); color: var(--ink) !important; border-radius: 4px; }
+.step:disabled { background: #3a4d74; color: #8ea0c4 !important; }
+.step svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 3; }
+.route ol { position: relative; flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); }
+.route ol::before, .route ol::after { content: ''; position: absolute; top: 12px; left: 8.333%; width: 83.333%; height: 4px; background: #5a6f9b; }
+.route ol::after { background: var(--board); transform-origin: 0 0; transform: scaleX(var(--at)); transition: transform 1s; }
+.route li { position: relative; z-index: 1; }
+.route li button { width: 100%; min-height: 48px; padding-top: 26px; position: relative; line-height: 1.3; font-size: .9375rem; color: #dfe7f7; }
+.route li button::before { content: ''; position: absolute; left: 50%; top: 5px; width: 18px; height: 18px; border-radius: 50%; transform: translateX(-50%); background: var(--coach-deep); border: 4px solid #9fb1d6; }
+.route li button[data-past]::before { border-color: var(--board); }
+.route li button[aria-current]::before { background: #fff; border-color: var(--board); }
+.route li button[aria-current] { font-weight: 700; color: #fff; }
+.route li button:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 760px) {
+  .top { padding: 10px 12px; }
+  .top nav { gap: 6px; }
+  .top a, .top button { padding: 0 10px; font-size: .9375rem; }
+  .top .home, .panel[data-hero] .hint { display: none; }
+  .top { justify-content: flex-end; }
+  .panel, .panel[data-hero] { left: 0; right: 0; top: auto; bottom: 84px; width: auto; margin: 0; height: auto; max-height: 46dvh; animation-name: up; padding: 0 8px; }
+  @keyframes up { from { transform: translateY(60%); } }
+  .panel[data-hero] { max-height: none; }
+  .panel[data-hero] .portrait { width: 104px; }
+  .body { padding: 14px 16px; }
+  .board { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 18px; padding: 6px 10px; }
+  .ta { font-size: 1rem; } .hi { font-size: .9375rem; }
+  .en { font-size: 1.375rem; flex: 1 0 100%; }
+  .msl { flex: 0 1 60%; margin-top: 2px; padding-top: 2px; font-size: .875rem; }
+  .fold { display: block; align-self: flex-end; order: -1; margin: 0 5px 4px; min-height: 40px; padding: 0 12px; background: rgb(15 34 71 / .9); border-radius: 4px; font-size: .9375rem; font-weight: 600; }
+  .looks { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px 4px; }
+  .looks button { flex: none; min-height: 44px; }
+  .fact { min-height: 0; margin: 10px 0 14px; }
+  .lead { font-size: 1.0625rem; margin-bottom: 12px; }
+  .route { left: 8px; right: 8px; bottom: 8px; gap: 6px; padding: 8px; }
+  .route li button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .route li button::before { top: 15px; } .route ol::before, .route ol::after { top: 22px; }
+  .riding { bottom: 96px; }
+  .sign { font-size: .875rem; padding: 2px 8px 3px; } .sign small { font-size: .8125rem; }
+}
+@media (max-height: 800px) and (min-width: 761px) {
+  .portrait { width: 112px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel { animation: none; }
+  .route ol::after, .primary i { transition: none; }
+}
