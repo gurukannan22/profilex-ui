@@ -3,7 +3,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import portrait from '@/assets/guru.webp';
 import { useLanguage } from '@/context/LanguageContext';
 import { fontVars } from '@/world/fonts';
 import { StopIcon } from '@/world/icons';
@@ -100,7 +99,6 @@ export function Quick() {
                 <section className={css.hero}>
                     <div className={css.sky} aria-hidden="true">
                         <Image src={planet} alt="" className={css.planet} priority />
-                        <Image src={portrait} alt="" className={css.portrait} priority />
                     </div>
                     <div className={css.intro}>
                         <div className={css.board}>
