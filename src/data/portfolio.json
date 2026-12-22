@@ -48,7 +48,7 @@
       "id": "neurealm-2023",
       "role": "Software Engineer",
       "company": "Neurealm (Formerly GS Lab | GAVS Technologies)",
-      "duration": "Jul 2023 - Jan 2025",
+      "duration": "Mar 2023 - Jan 2025",
       "logo": "https://drive.google.com/file/d/1Zg5nfTv__sPs7SYIHiEEyw5NDEvrAbpN/view?usp=drive_link",
       "responsibilities": [
         "Played a pivotal role in the ABCD Aditya Birla Capital Digital (UPI Payments) project.",
@@ -70,8 +70,8 @@
     },
     {
       "id": "galent-2022",
-      "role": "Contract Software Engineer",
-      "company": "Galent (Neurealm)",
+      "role": "Contract Consultant",
+      "company": "Galent India (Formerly DiamondPick), for Neurealm",
       "duration": "Sep 2022 - Mar 2023",
       "logo": "https://drive.google.com/file/d/1oSxmd91T_h67ofU_5DmM14gH5IKvzQtk/view?usp=drive_link",
       "responsibilities": [
@@ -85,16 +85,34 @@
     {
       "id": "arunai-2022",
       "degree": "B.Tech - Information Technology",
-      "institution": "Arunai Engineering College",
+      "institution": "Arunai Engineering College, Tiruvannamalai",
       "year": "2018 - 2022",
       "logo": "https://drive.google.com/file/d/1gXVfl9VDoeZtlVeBDFtqvuMQf8_D6ynK/view?usp=drive_link"
     },
     {
       "id": "hsc-2018",
-      "degree": "HSC, Maths Biology",
-      "institution": "SKY School",
+      "degree": "11th and 12th standard, Maths Biology",
+      "institution": "SKY Matric Higher Secondary School, Meyyur, Tiruvannamalai",
       "year": "2017 - 2018",
       "logo": "https://drive.google.com/file/d/1yQodwIcT0n4PE85LseZ6-fQrm2Sffcv-/view?usp=drive_link"
+    },
+    {
+      "id": "kabilar",
+      "degree": "9th and 10th standard",
+      "institution": "Kabilar Govt. Boys Higher Secondary School, Tirukovilur",
+      "year": ""
+    },
+    {
+      "id": "kcsm",
+      "degree": "3rd to 8th standard",
+      "institution": "KCSM Matric Higher Secondary School, Moongilthuraipattu",
+      "year": ""
+    },
+    {
+      "id": "lakshmi",
+      "degree": "Pre-KG to 2nd standard",
+      "institution": "Sri Lakshmi Vidhyalaya, Arakandanallur",
+      "year": ""
     }
   ],
   "awards": [

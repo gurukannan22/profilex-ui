@@ -59,7 +59,7 @@ export function EducationClient({ education: initialEducation }: EducationClient
                         <div>
                             <h3 className="text-xl font-bold text-primary mb-2 line-clamp-2 group-hover:text-primary transition-colors">{edu.degree}</h3>
                             <p className="text-foreground font-medium mb-1">{edu.institution}</p>
-                            <p className="text-muted-foreground text-sm bg-muted/30 inline-block px-2 py-0.5 rounded border border-muted/50">{edu.year}</p>
+                            {edu.year && <p className="text-muted-foreground text-sm bg-muted/30 inline-block px-2 py-0.5 rounded border border-muted/50">{edu.year}</p>}
                         </div>
                     </motion.div>
                 ))}

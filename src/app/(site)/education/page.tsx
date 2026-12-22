@@ -24,7 +24,7 @@ export default async function EducationPage() {
                                 <h3 className="text-xl font-medium">{edu.degree}</h3>
                                 <p className="text-muted-foreground">{edu.institution}</p>
                             </div>
-                            <p className="text-sm font-medium mt-2 md:mt-0 bg-secondary px-3 py-1 rounded-full">{edu.year}</p>
+                            {edu.year && <p className="text-sm font-medium mt-2 md:mt-0 bg-secondary px-3 py-1 rounded-full">{edu.year}</p>}
                         </div>
                     ))}
                 </div>

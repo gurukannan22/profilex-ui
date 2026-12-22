@@ -9,6 +9,7 @@ import type { World as Engine } from './engine';
 import { STOPS } from './stops';
 import { copy } from './copy';
 import { fontVars } from './fonts';
+import { StopIcon } from './icons';
 import css from './world.module.css';
 
 const LAST = STOPS.length + 1;
@@ -18,6 +19,9 @@ const LINKS = [
     ['LinkedIn', 'https://www.linkedin.com/in/gurukannan0922/'],
     ['Medium', 'https://gurukannan22.medium.com/'],
 ];
+/** Which jobs belong to which stop. */
+const JOBS: Record<string, string[]> = { galent: ['galent-2022'], neurealm: ['neurealm-2023'], siruseri: ['tcs-2025'] };
+const idOf = (i: number) => (i === 0 ? 'start' : i === LAST ? 'contact' : STOPS[i - 1].id);
 const hashOf = (i: number) => (i === 0 ? '' : i === LAST ? 'contact' : STOPS[i - 1].id);
 
 function Board({ ta, hi, en, note, as: Tag = 'h2' }: { ta: string; hi: string; en: string; note?: string; as?: 'h1' | 'h2' }) {
@@ -31,13 +35,21 @@ function Board({ ta, hi, en, note, as: Tag = 'h2' }: { ta: string; hi: string; e
     );
 }
 
+function Job({ e }: { e: { role: string; company: string; duration: string; responsibilities: string[] } }) {
+    return (
+        <li><strong>{e.role}</strong><span>{e.company}</span><small>{e.duration}</small>
+            {e.responsibilities.map((r) => <p key={r}>{r}</p>)}
+        </li>
+    );
+}
+
 export function World() {
     const { language, setLanguage, t } = useLanguage();
     const c = copy[language];
     const canvas = useRef<HTMLCanvasElement>(null);
     const panel = useRef<HTMLElement>(null);
     const engine = useRef<Engine | null>(null);
-    const [progress, setProgress] = useState<[number, number]>([0, 5]);
+    const [progress, setProgress] = useState<[number, number]>([0, 3]);
     const [ready, setReady] = useState(false);
     const [failed, setFailed] = useState(false);
     const [stop, setStop] = useState(0);
@@ -100,7 +112,7 @@ export function World() {
         const fit = () => {
             const r = el.getBoundingClientRect();
             if (r.width > innerWidth * 0.7) engine.current?.setInset(0, innerHeight - r.top);
-            else engine.current?.setInset(-r.right, 0);
+            else engine.current?.setInset(r.left < innerWidth / 3 ? -r.right : innerWidth - r.left, 0);
         };
         fit();
         const ro = new ResizeObserver(fit);
@@ -113,7 +125,17 @@ export function World() {
         return engine.current.addMarker({ el, kind, stop: n, poi: id });
     };
 
+    // Keep the current stop in view when the dock is wider than the screen.
+    const dock = useRef<HTMLOListElement>(null);
+    useEffect(() => {
+        const ol = dock.current, li = ol?.children[stop] as HTMLElement | undefined;
+        if (ol && li) ol.scrollTo({ left: li.offsetLeft - ol.clientWidth / 2 + li.clientWidth / 2, behavior: 'smooth' });
+    }, [stop, ready]);
+
     const place = stop > 0 && stop < LAST ? STOPS[stop - 1] : null;
+    const [when, title, line] = place ? c.story[place.id] : [];
+    const jobs = place ? t.experiences.filter((e) => JOBS[place.id]?.includes(e.id)) : [];
+    const nameOf = (i: number) => (i === 0 || i === LAST ? c.stops[i] : language === 'ta' ? STOPS[i - 1].board.ta : STOPS[i - 1].board.en);
     const fact = place?.pois.find((p) => p.id === poi);
     const [done, total] = progress;
 
@@ -122,8 +144,8 @@ export function World() {
             <canvas ref={canvas} className={css.canvas} aria-hidden="true" />
 
             <header className={css.top}>
-                {stop > 0 ? <button className={css.home} onClick={() => go(0)}>{t.profile.name}</button> : <span />}
-                <nav>
+                {stop > 0 ? <button className={`${css.glass} ${css.home}`} onClick={() => go(0)}>{t.profile.name}</button> : <span />}
+                <nav className={css.glass}>
                     {stop > 0 && <Link href="/classic">{c.quick}</Link>}
                     <button onClick={() => go(LAST)} disabled={!ready}>{c.contact}</button>
                     <button onClick={() => setLanguage(language === 'en' ? 'ta' : 'en')} lang={language === 'en' ? 'ta' : 'en'}>
@@ -131,6 +153,20 @@ export function World() {
                     </button>
                 </nav>
             </header>
+
+            {ready && stop > 0 && (
+                <div className={`${css.glass} ${css.departures}`} role="status">
+                    <button className={css.step} onClick={() => go(stop - 1)} aria-label={c.previous}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+                    </button>
+                    <p key={`${stop}${riding}`}><span>{riding ? c.to : c.now}</span><b>{nameOf(stop)}</b></p>
+                    {riding ? <button className={css.skip} onClick={() => engine.current?.hurry()}>{c.skip}</button> : (
+                        <button className={css.step} onClick={() => go(stop + 1)} disabled={stop === LAST} aria-label={stop < LAST ? `${c.next}: ${nameOf(stop + 1)}` : c.next}>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                        </button>
+                    )}
+                </div>
+            )}
 
             {ready && !riding && stop % LAST === 0 && STOPS.map((s, i) => (
                 <button key={s.id} ref={markerRef('stop', i + 1)} className={css.marker} onClick={() => go(i + 1)}>
@@ -145,16 +181,16 @@ export function World() {
             ))}
 
             {!riding && (
-                <section ref={panel} className={css.panel} data-hero={stop === 0 || undefined} data-folded={folded || undefined} key={stop} aria-live="polite">
+                <section ref={panel} className={`${css.glass} ${css.panel}`} data-hero={stop === 0 || undefined} data-folded={folded || undefined} key={stop} aria-live="polite">
                     {stop === 0 && (
                         <>
-                            <Image src={portrait} alt="" className={css.portrait} priority />
+                            <div className={css.photo}><Image src={portrait} alt="" className={css.portrait} priority /></div>
                             <Board as="h1" ta="குரு கண்ணன்" hi="गुरु कण्णन" en="Guru Kannan" note={t.profile.role} />
                             <div className={css.body}>
                                 <p className={css.lead}>{t.ui.hero.description}</p>
                                 {failed ? <p role="alert">{c.noWebgl}</p> : (
                                     <button className={css.primary} onClick={() => go(1)} disabled={!ready}>
-                                        {ready ? c.ride : c.laying(Math.min(done + 1, total), total)}
+                                        {ready ? c.ride : c.laying}
                                         {!ready && <i style={{ transform: `scaleX(${done / total})` }} />}
                                     </button>
                                 )}
@@ -169,13 +205,15 @@ export function World() {
                             <Board {...place.board} note={place.msl === null ? place.where : `MSL ${place.msl} M`} />
                             <button className={css.fold} aria-expanded={!folded} onClick={() => setFolded(!folded)}>{folded ? c.show : c.hide}</button>
                             <div className={css.body} hidden={folded} tabIndex={0} role="region" aria-label={c.stops[stop]}>
-                                <div className={css.looks}>
+                                <p className={css.when}>{when}</p>
+                                <h3>{title}</h3>
+                                <p>{line}</p>
+                                <div className={css.looks} role="group" aria-label={c.look}>
                                     {place.pois.map((p) => (
                                         <button key={p.id} aria-pressed={poi === p.id} onClick={() => look(poi === p.id ? null : p.id)}>{p.name}</button>
                                     ))}
                                 </div>
-                                <p className={css.fact} lang={fact ? 'en' : undefined}>{fact ? fact.fact : c.why[place.id]}</p>
-                                <h3>{c.stops[stop]}</h3>
+                                {fact && <p className={css.fact} lang="en">{fact.fact}</p>}
                                 {place.id === 'central' && (
                                     <>
                                         <p>{t.about.summary}</p>
@@ -189,21 +227,18 @@ export function World() {
                                 )}
                                 {place.id === 'temple' && (
                                     <>
-                                        <ul>{t.education.map((e) => <li key={e.id}><strong>{e.degree}</strong><span>{e.institution}</span><small>{e.year}</small></li>)}</ul>
                                         <h4>{c.certificates}</h4>
                                         <ul>{t.certifications.map((e) => <li key={e.id}><strong>{e.title}</strong><small>{e.issuer}, {e.date}</small></li>)}</ul>
                                         <h4>{c.volunteering}</h4>
                                         <ul>{t.volunteering.map((e) => <li key={e.id}><strong>{e.role}</strong><span>{e.organization}</span><small>{e.duration}</small></li>)}</ul>
                                     </>
                                 )}
+                                {jobs.length > 0 && <ul>{jobs.map((e) => <Job key={e.id} e={e} />)}</ul>}
                                 {place.id === 'siruseri' && (
-                                    <ul>
-                                        {t.experiences.map((e) => (
-                                            <li key={e.id}><strong>{e.role}</strong><span>{e.company}</span><small>{e.duration}</small>
-                                                {e.responsibilities.map((r) => <p key={r}>{r}</p>)}
-                                            </li>
-                                        ))}
-                                    </ul>
+                                    <>
+                                        <h4>{c.side}</h4>
+                                        <ul>{t.experiences.filter((e) => e.id === 'medium-2022').map((e) => <Job key={e.id} e={e} />)}</ul>
+                                    </>
                                 )}
                                 {place.id === 'sealink' && (
                                     <ul>{t.awards.map((a) => <li key={a.id}><strong>{a.title}</strong><span>{a.issuer}</span><small>{a.date}</small><p>{a.description}</p></li>)}</ul>
@@ -232,26 +267,17 @@ export function World() {
                 </section>
             )}
 
-            {riding && (
-                <div className={css.riding} role="status">
-                    <span>{place ? <>{c.to} <b>{language === 'ta' ? place.board.ta : place.board.en}</b></> : <b>{c.stops[stop]}</b>}</span>
-                    <button onClick={() => engine.current?.hurry()}>{c.skip}</button>
-                </div>
-            )}
-
             {ready && (
-                <nav className={css.route} aria-label={c.ride}>
-                    <button className={css.step} onClick={() => go(stop - 1)} disabled={stop === 0} aria-label={c.previous}>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-                    </button>
-                    <ol style={{ '--at': stop / LAST } as React.CSSProperties}>
-                        {c.stops.map((s, i) => (
-                            <li key={i}><button aria-current={i === stop ? 'step' : undefined} data-past={i < stop || undefined} onClick={() => go(i)}><span>{s}</span></button></li>
+                <nav className={`${css.glass} ${css.dock}`} aria-label={c.allStops}>
+                    <ol ref={dock}>
+                        {c.stops.map((name, i) => (
+                            <li key={i}>
+                                <button aria-current={i === stop ? 'step' : undefined} data-past={i < stop || undefined} onClick={() => go(i)} aria-label={name}>
+                                    <StopIcon id={idOf(i)} /><span aria-hidden="true">{name}</span>
+                                </button>
+                            </li>
                         ))}
                     </ol>
-                    <button className={css.step} onClick={() => go(stop + 1)} disabled={stop === LAST} aria-label={c.next}>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-                    </button>
                 </nav>
             )}
         </main>
