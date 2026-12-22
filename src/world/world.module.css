@@ -23,8 +23,8 @@
   -webkit-backdrop-filter: blur(12px) saturate(1.6); backdrop-filter: blur(12px) saturate(1.6);
   box-shadow: var(--rim), var(--drop);
 }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .world { --tint: 92%; } }
-@media (prefers-reduced-transparency: reduce) { .world { --tint: 96%; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .world, .world .panel, .world .panel[data-hero] { --tint: 92%; } }
+@media (prefers-reduced-transparency: reduce) { .world, .world .panel, .world .panel[data-hero] { --tint: 96%; } }
 
 .top { position: absolute; inset: 0 0 auto; z-index: 4; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 24px; pointer-events: none; }
 .top > * { pointer-events: auto; border-radius: 30px; }
