@@ -26,7 +26,7 @@
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 5rem; /* ~80px to account for fixed navbar */
+  scroll-padding-top: 1rem;
 }
 
 body {
