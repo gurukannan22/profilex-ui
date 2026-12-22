@@ -9,7 +9,9 @@ import type { World as Engine } from './engine';
 import { STOPS } from './stops';
 import { copy } from './copy';
 import { fontVars } from './fonts';
+import { Flap } from './Flap';
 import { StopIcon } from './icons';
+import { dropLenses, lens } from './lens';
 import css from './world.module.css';
 
 const LAST = STOPS.length + 1;
@@ -35,6 +37,10 @@ function Board({ ta, hi, en, note, as: Tag = 'h2' }: { ta: string; hi: string; e
     );
 }
 
+function Seal() {
+    return <svg className={css.seal} viewBox="0 0 32 32" aria-hidden="true"><path d="M11 18l-3 11 8-4 8 4-3-11" /><circle cx="16" cy="12" r="9" /><path d="M16 6.500l1.700 3.500 3.800.5-2.800 2.700.7 3.800-3.400-1.800-3.400 1.800.7-3.800-2.800-2.700 3.800-.5z" /></svg>;
+}
+
 function Job({ e }: { e: { role: string; company: string; duration: string; responsibilities: string[] } }) {
     return (
         <li><strong>{e.role}</strong><span>{e.company}</span><small>{e.duration}</small>
@@ -46,6 +52,8 @@ function Job({ e }: { e: { role: string; company: string; duration: string; resp
 export function World() {
     const { language, setLanguage, t } = useLanguage();
     const c = copy[language];
+    const root = useRef<HTMLElement>(null);
+    const dock = useRef<HTMLOListElement>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
     const panel = useRef<HTMLElement>(null);
     const engine = useRef<Engine | null>(null);
@@ -56,6 +64,15 @@ export function World() {
     const [riding, setRiding] = useState(false);
     const [poi, setPoi] = useState<string | null>(null);
     const [folded, setFolded] = useState(false);
+
+    /** Slides the drop of glass along the dock; at is a stop number and may sit between two. */
+    const bead = useCallback((at: number, stretch = 0) => {
+        const ol = dock.current, a = ol?.querySelectorAll<HTMLElement>('li[data-stop]')[Math.floor(at)], b = ol?.querySelectorAll<HTMLElement>('li[data-stop]')[Math.ceil(at)];
+        if (!ol || !a || !b) return;
+        const x = a.offsetLeft + (b.offsetLeft - a.offsetLeft) * (at % 1);
+        ol.style.setProperty('--x', `${x}px`);
+        ol.style.setProperty('--stretch', String(stretch * 0.35));
+    }, []);
 
     useEffect(() => {
         let gone = false;
@@ -71,7 +88,9 @@ export function World() {
                         const h = hashOf(i);
                         history.replaceState(null, '', h ? `#${h}` : location.pathname + location.search);
                     },
+                    onSlow: dropLenses,
                     onLeave: () => setRiding(true),
+                    onTravel: (from, to, k) => { if (!gone) bead(from + (to - from) * k, Math.sin(k * Math.PI)); },
                 });
                 if (gone) { world.dispose(); return; }
                 engine.current = world;
@@ -85,7 +104,7 @@ export function World() {
             }
         })();
         return () => { gone = true; engine.current = null; world?.dispose(); };
-    }, []);
+    }, [bead]);
 
     const go = useCallback((to: number) => {
         if (!engine.current || to < 0 || to > LAST) return;
@@ -126,11 +145,64 @@ export function World() {
     };
 
     // Keep the current stop in view when the dock is wider than the screen.
-    const dock = useRef<HTMLOListElement>(null);
     useEffect(() => {
-        const ol = dock.current, li = ol?.children[stop] as HTMLElement | undefined;
+        const ol = dock.current, li = ol?.children[stop + 1] as HTMLElement | undefined;
         if (ol && li) ol.scrollTo({ left: li.offsetLeft - ol.clientWidth / 2 + li.clientWidth / 2, behavior: 'smooth' });
     }, [stop, ready]);
+
+    // At rest the bead sits on the current stop.
+    useEffect(() => {
+        if (!ready || riding) return;
+        const rest = () => bead(stop);
+        rest();
+        addEventListener('resize', rest);
+        return () => removeEventListener('resize', rest);
+    }, [ready, riding, stop, bead]);
+
+    // Light on the glass follows the pointer, and the dock swells under it.
+    useEffect(() => {
+        const el = root.current;
+        if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        let raf = 0, x = 0, y = 0;
+        const paint = () => {
+            raf = 0;
+            el.style.setProperty('--px', ((x / innerWidth) * 2 - 1).toFixed(3));
+            el.style.setProperty('--py', ((y / innerHeight) * 2 - 1).toFixed(3));
+            for (const g of el.querySelectorAll<HTMLElement>(`.${css.glass}`)) {
+                const r = g.getBoundingClientRect();
+                g.style.setProperty('--mx', `${Math.round(x - r.left)}px`); g.style.setProperty('--my', `${Math.round(y - r.top)}px`);
+            }
+            const ol = dock.current, box = ol?.getBoundingClientRect();
+            if (!ol || !box || matchMedia('(hover: none)').matches) return;
+            const over = x > box.left - 20 && x < box.right + 20 && y > box.top - 22 && y < box.bottom + 24;
+            ol.querySelectorAll<HTMLElement>('li[data-stop]').forEach((li) => {
+                const d = over ? Math.abs(x - box.left - li.offsetLeft - li.offsetWidth / 2) / 92 : 1;
+                const swell = (d < 1 ? Math.cos((d * Math.PI) / 2) ** 2 : 0).toFixed(3);
+                li.style.setProperty('--swell', swell);
+                if (li.querySelector('[aria-current]')) ol.style.setProperty('--lift', swell);
+            });
+        };
+        const move = (e: PointerEvent) => { x = e.clientX; y = e.clientY; raf ||= requestAnimationFrame(paint); };
+        // A ring spreads from wherever a button is pressed.
+        const press = (e: PointerEvent) => {
+            const b = (e.target as Element).closest?.<HTMLElement>('button, a');
+            if (!b || !el.contains(b) || b.classList.contains(css.marker) || (b as HTMLButtonElement).disabled) return;
+            const r = b.getBoundingClientRect(), ring = document.createElement('span');
+            ring.className = css.ripple; ring.setAttribute('aria-hidden', 'true');
+            ring.style.cssText = `--x:${e.clientX - r.left}px;--y:${e.clientY - r.top}px;--d:${Math.hypot(r.width, r.height) * 2}px`;
+            ring.innerHTML = '<i></i>';
+            b.append(ring);
+            setTimeout(() => ring.remove(), 650);
+        };
+        addEventListener('pointermove', move, { passive: true }); addEventListener('pointerdown', press, { passive: true });
+        return () => { cancelAnimationFrame(raf); removeEventListener('pointermove', move); removeEventListener('pointerdown', press); };
+    }, []);
+
+    const setPanel = useCallback((el: HTMLElement | null) => {
+        panel.current = el;
+        const off = lens(el);
+        return () => { off?.(); panel.current = null; };
+    }, []);
 
     const place = stop > 0 && stop < LAST ? STOPS[stop - 1] : null;
     const [when, title, line] = place ? c.story[place.id] : [];
@@ -140,12 +212,12 @@ export function World() {
     const [done, total] = progress;
 
     return (
-        <main className={`${css.world} ${fontVars}`} lang={language}>
+        <main ref={root} className={`${css.world} ${fontVars}`} lang={language}>
             <canvas ref={canvas} className={css.canvas} aria-hidden="true" />
 
             <header className={css.top}>
-                {stop > 0 ? <button className={`${css.glass} ${css.home}`} onClick={() => go(0)}>{t.profile.name}</button> : <span />}
-                <nav className={css.glass}>
+                {stop > 0 ? <button ref={lens} className={`${css.glass} ${css.home}`} onClick={() => go(0)}>{t.profile.name}</button> : <span />}
+                <nav ref={lens} className={css.glass}>
                     {stop > 0 && <Link href="/classic">{c.quick}</Link>}
                     <button onClick={() => go(LAST)} disabled={!ready}>{c.contact}</button>
                     <button onClick={() => setLanguage(language === 'en' ? 'ta' : 'en')} lang={language === 'en' ? 'ta' : 'en'}>
@@ -155,11 +227,11 @@ export function World() {
             </header>
 
             {ready && stop > 0 && (
-                <div className={`${css.glass} ${css.departures}`} role="status">
+                <div ref={lens} data-riding={riding || undefined} className={`${css.glass} ${css.departures}`} role="status">
                     <button className={css.step} onClick={() => go(stop - 1)} aria-label={c.previous}>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
                     </button>
-                    <p key={`${stop}${riding}`}><span>{riding ? c.to : c.now}</span><b>{nameOf(stop)}</b></p>
+                    <p key={`${stop}${riding}${language}`}><span>{riding ? c.to : c.now}</span><Flap text={nameOf(stop)} /></p>
                     {riding ? <button className={css.skip} onClick={() => engine.current?.hurry()}>{c.skip}</button> : (
                         <button className={css.step} onClick={() => go(stop + 1)} disabled={stop === LAST} aria-label={stop < LAST ? `${c.next}: ${nameOf(stop + 1)}` : c.next}>
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
@@ -169,19 +241,19 @@ export function World() {
             )}
 
             {ready && !riding && stop % LAST === 0 && STOPS.map((s, i) => (
-                <button key={s.id} ref={markerRef('stop', i + 1)} className={css.marker} onClick={() => go(i + 1)}>
+                <button key={s.id} ref={markerRef('stop', i + 1)} className={css.marker} style={{ '--n': i } as React.CSSProperties} onClick={() => go(i + 1)}>
                     <span className={css.sign}>{language === 'ta' ? s.board.ta : s.board.en}<small>{c.stops[i + 1]}</small></span>
                 </button>
             ))}
-            {ready && !riding && place?.pois.filter((p) => !poi || p.id === poi).map((p) => (
-                <button key={`${place.id}-${p.id}`} ref={markerRef('poi', stop, p.id)} className={css.marker} data-on={poi === p.id || undefined}
+            {ready && !riding && place?.pois.filter((p) => !poi || p.id === poi).map((p, i) => (
+                <button key={`${place.id}-${p.id}`} ref={markerRef('poi', stop, p.id)} className={css.marker} style={{ '--n': i } as React.CSSProperties} data-on={poi === p.id || undefined}
                     onClick={() => look(poi === p.id ? null : p.id)} aria-label={p.name}>
                     <span className={css.dot} /><span className={css.tip}>{p.name}</span>
                 </button>
             ))}
 
             {!riding && (
-                <section ref={panel} className={`${css.glass} ${css.panel}`} data-hero={stop === 0 || undefined} data-folded={folded || undefined} key={stop} aria-live="polite">
+                <section ref={setPanel} className={`${css.glass} ${css.panel}`} data-hero={stop === 0 || undefined} data-folded={folded || undefined} key={stop} aria-live="polite">
                     {stop === 0 && (
                         <>
                             <div className={css.photo}><Image src={portrait} alt="" className={css.portrait} priority /></div>
@@ -190,7 +262,7 @@ export function World() {
                                 <p className={css.lead}>{t.ui.hero.description}</p>
                                 {failed ? <p role="alert">{c.noWebgl}</p> : (
                                     <button className={css.primary} onClick={() => go(1)} disabled={!ready}>
-                                        {ready ? c.ride : c.laying}
+                                        {ready ? c.ride : `${c.laying} ${Math.round((done / total) * 100)}%`}
                                         {!ready && <i style={{ transform: `scaleX(${done / total})` }} />}
                                     </button>
                                 )}
@@ -213,7 +285,7 @@ export function World() {
                                         <button key={p.id} aria-pressed={poi === p.id} onClick={() => look(poi === p.id ? null : p.id)}>{p.name}</button>
                                     ))}
                                 </div>
-                                {fact && <p className={css.fact} lang="en">{fact.fact}</p>}
+                                {fact && <div key={fact.id} className={css.fact} lang="en"><p>{fact.fact}</p></div>}
                                 {place.id === 'central' && (
                                     <>
                                         <p>{t.about.summary}</p>
@@ -240,8 +312,12 @@ export function World() {
                                         <ul>{t.experiences.filter((e) => e.id === 'medium-2022').map((e) => <Job key={e.id} e={e} />)}</ul>
                                     </>
                                 )}
-                                {place.id === 'sealink' && (
-                                    <ul>{t.awards.map((a) => <li key={a.id}><strong>{a.title}</strong><span>{a.issuer}</span><small>{a.date}</small><p>{a.description}</p></li>)}</ul>
+                                {place.id === 'neurealm' && (
+                                    <>
+                                        <h4>{c.awards}</h4>
+                                        <p>{c.awardsLine}</p>
+                                        <ul>{t.awards.map((a) => <li key={a.id} className={css.award}><Seal /><strong>{a.title}</strong><span>{a.issuer}</span><small>{a.date}</small><p>{a.description}</p></li>)}</ul>
+                                    </>
                                 )}
                             </div>
                         </>
@@ -268,10 +344,11 @@ export function World() {
             )}
 
             {ready && (
-                <nav className={`${css.glass} ${css.dock}`} aria-label={c.allStops}>
+                <nav ref={lens} data-riding={riding || undefined} className={`${css.glass} ${css.dock}`} aria-label={c.allStops}>
                     <ol ref={dock}>
+                        <li className={css.bead} role="presentation" aria-hidden="true" />
                         {c.stops.map((name, i) => (
-                            <li key={i}>
+                            <li key={i} data-stop>
                                 <button aria-current={i === stop ? 'step' : undefined} data-past={i < stop || undefined} onClick={() => go(i)} aria-label={name}>
                                     <StopIcon id={idOf(i)} /><span aria-hidden="true">{name}</span>
                                 </button>

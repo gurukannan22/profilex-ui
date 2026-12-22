@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import raw from '../data/temple.json';
-import { Feature, Geo, Inst, M, Place, V2, V3, carTemplate, distToLine, groundDisc, inside, palmTemplate, personTemplate, polyGeo, rectOf, rng, surface, treeTemplate, water } from '../kit';
+import { Feature, Geo, Inst, M, Place, V2, V3, distToLine, groundDisc, inside, palmTemplate, personTemplate, polyGeo, rectOf, rng, surface, treeTemplate, water } from '../kit';
+import { carTemplate } from '../vehicles';
 
 /**
  * Arunachaleswarar Temple, Tiruvannamalai.
@@ -335,7 +336,7 @@ export function buildTemple(lite: boolean): Place {
     const paths = data.filter((f) => f.k === 'h').map((f) => f.p);
     const boxes = solids.map((p) => [Math.min(...p.map((q) => q[0])) - 3, Math.max(...p.map((q) => q[0])) + 3, Math.min(...p.map((q) => q[1])) - 3, Math.max(...p.map((q) => q[1])) + 3, p] as const);
     const free = (pt: V2, gap: number) => !boxes.some(([a, b, c, d, p]) => pt[0] > a && pt[0] < b && pt[1] > c && pt[1] < d && (inside(pt, p) || distToLine(pt, p) < 2.4)) && !paths.some((p) => distToLine(pt, p) < gap);
-    const tree = new Inst(treeTemplate(3, !lite), surface('leaf')), palm = new Inst(palmTemplate(!lite), plain);
+    const tree = new Inst(treeTemplate(3, !lite), surface('leaf')), palm = new Inst(palmTemplate(!lite), surface('leaf'));
     for (let i = 0, n = 0; i < 9000 && n < (lite ? 380 : 760); i++) {
         const pt: V2 = [-230 + r() * 440, -115 + r() * 240];
         if (!inside(pt, outer) || !free(pt, 2.6)) continue;
@@ -343,7 +344,7 @@ export function buildTemple(lite: boolean): Place {
         if (pt[0] > 70 && r() > 0.35) continue;
         n++;
         if (r() < 0.36) palm.push(M(pt[0], 0, pt[1], r() * 6, 11 + r() * 6), '#ffffff');
-        else tree.push(M(pt[0], 0, pt[1], r() * 6, 8 + r() * 5), ['#5e7d3c', '#6f8f45', '#4c6c38'][n % 3]);
+        else tree.push(M(pt[0], 0, pt[1], r() * 6, 8 + r() * 5), ['#e3ecc9', '#cddcae', '#b6cd9b'][n % 3]);
     }
 
     // The town: houses line the mapped streets.
@@ -362,11 +363,11 @@ export function buildTemple(lite: boolean): Place {
         if (n % 2) roofBit.push(M(pt[0] + w * 0.2, h, pt[1] - dp * 0.2, ry, 2.6, 2.4, 2.8), cols[(n + 3) % 8]);
         if (n % 3 === 0) roofBit.push(M(pt[0] - w * 0.25, h, pt[1] + dp * 0.2, ry, 1.3, 1.5, 1.3), '#23282c');
         n++;
-        if (n % 4 === 0) tree.push(M(pt[0] + w * 0.75, 0, pt[1], r() * 6, 5 + r() * 4), '#5e7d3c');
+        if (n % 4 === 0) tree.push(M(pt[0] + w * 0.75, 0, pt[1], r() * 6, 5 + r() * 4), '#cddcae');
     }
 
     // Pilgrims and traffic.
-    const person = new Inst(personTemplate(), plain), car = new Inst(carTemplate(), plain);
+    const person = new Inst(personTemplate(), surface('figure')), car = new Inst(carTemplate(), surface('figure'));
     const cloth = ['#e8762c', '#f2efe6', '#c8303c', '#e9b52f', '#2f7f83', '#7b3f8c', '#f2efe6'];
     for (let i = 0, n = 0; i < 5000 && n < 420; i++) {
         const near = r() < 0.6;

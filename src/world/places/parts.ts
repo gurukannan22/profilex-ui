@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ColorLike, Feature, Geo, Inst, M, Place, UNIT_BOX, UNIT_CYL, V2, V3, carTemplate, distToLine, groundDisc, inside, palmTemplate, personTemplate, rectOf, rng, span, surface, treeTemplate } from '../kit';
+import { ColorLike, Feature, Geo, Inst, M, Place, UNIT_BOX, UNIT_CYL, V2, distToLine, groundDisc, inside, palmTemplate, personTemplate, rectOf, rng, shrubTemplate, span, surface, treeTemplate } from '../kit';
+import { autoTemplate, bikeTemplate, busTemplate, carTemplate } from '../vehicles';
 
 /**
  * Building blocks shared by the hospital, village, schools, college and
@@ -35,6 +36,7 @@ const box4 = (x: number, z: number, w: number, d: number, ry = 0): V2[] => {
 export { box4 };
 
 const area = (p: V2[]) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0);
+const length = (p: V2[]) => p.reduce((s, a, i) => (i ? s + Math.hypot(a[0] - p[i - 1][0], a[1] - p[i - 1][1]) : 0), 0);
 const open = (p: V2[]) => { const a = p[0], b = p[p.length - 1]; return a[0] === b[0] && a[1] === b[1] ? p.slice(0, -1) : p; };
 
 /** The site fonts carry hashed names, so canvas text has to look them up. */
@@ -43,27 +45,22 @@ export function siteFont() {
     return ['--anek-latin', '--anek-tamil', '--anek-devanagari'].map((v) => s.getPropertyValue(v)).filter(Boolean).concat('"Noto Sans Tamil"', 'sans-serif').join(',');
 }
 
-function busTemplate() {
-    const g = new Geo();
-    g.box(0, 0.55, 0, 9.4, 1.15, 2.4, '#ffffff');
-    g.box(0, 1.7, 0, 9.2, 0.95, 2.3, '#27333c');
-    for (let x = -4; x <= 4.1; x += 1.15) g.box(x, 1.7, 0, 0.14, 0.95, 2.36, '#ffffff');
-    g.box(0, 2.65, 0, 9.4, 0.35, 2.4, '#ffffff');
-    g.box(0, 1.35, 0, 9.44, 0.12, 2.44, '#3a2a20');
-    for (const x of [-3, 3]) for (const z of [-1.05, 1.05]) g.add(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 10).rotateX(Math.PI / 2), '#17181a', M(x, 0.5, z));
-    return g.template();
-}
-function bikeTemplate() {
-    const g = new Geo();
-    for (const x of [-0.62, 0.62]) g.add(new THREE.CylinderGeometry(0.31, 0.31, 0.1, 10).rotateX(Math.PI / 2), '#17181a', M(x, 0.31, 0));
-    g.box(0, 0.4, 0, 0.75, 0.42, 0.24, '#ffffff'); g.box(-0.35, 0.8, 0, 0.75, 0.12, 0.26, '#17181a'); g.box(0.5, 0.6, 0, 0.1, 0.5, 0.1, '#888'); g.box(0.45, 1.05, 0, 0.07, 0.06, 0.65, '#888');
-    return g.template();
-}
 function cowTemplate() {
     const g = new Geo();
     g.box(0, 0.7, 0, 1.5, 0.65, 0.55, '#ffffff'); g.box(0.95, 1, 0, 0.5, 0.35, 0.28, '#ffffff'); g.box(0.45, 1.3, 0, 0.35, 0.18, 0.3, '#ffffff');
     for (const x of [-0.6, 0.6]) for (const z of [-0.18, 0.18]) g.box(x, 0, z, 0.14, 0.72, 0.14, '#e9e2d6');
     return g.template();
+}
+
+let shadowMat: THREE.MeshBasicMaterial | null = null;
+function softShadow() {
+    if (shadowMat) return shadowMat;
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 32;
+    const c = cv.getContext('2d')!; c.filter = 'blur(4px)'; c.fillStyle = '#000'; c.fillRect(7, 7, 50, 18);
+    shadowMat = new THREE.MeshBasicMaterial({ color: '#1a1712', transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -8 });
+    const t = new THREE.CanvasTexture(cv);
+    shadowMat.map = t;
+    return shadowMat;
 }
 
 let archCache: THREE.BufferGeometry | null = null;
@@ -78,6 +75,13 @@ function archBay() {
     return archCache;
 }
 
+type Vehicle = 'car' | 'bus' | 'bike' | 'auto';
+const PAINT: Record<Vehicle, string[]> = {
+    car: ['#f4f4f2', '#f4f4f2', '#aeb4b8', '#30353b', '#7c1f22', '#24406b', '#d9d5cb'], bus: ['#2f7a4a', '#b5342c', '#e9ecec'],
+    bike: ['#a02b2b', '#20242a', '#2b4f8c'], auto: ['#ffffff'],
+};
+const GREENS = ['#e3ecc9', '#cddcae', '#b6cd9b', '#f0eac4'];
+
 export class Site {
     readonly group = new THREE.Group();
     readonly detail = new THREE.Group();
@@ -86,15 +90,23 @@ export class Site {
     readonly trim = new Geo();
     readonly pane = new Geo();
     readonly tile = new Geo();
+    /** Country-tile roofs. */
+    readonly clay = new Geo();
     readonly part = new Inst(UNIT_BOX, this.plain);
     readonly glass = new Inst(UNIT_BOX, surface('glass'), false);
     readonly rod = new Inst(UNIT_CYL, this.plain);
     private arches = new Inst(archBay().clone(), this.plain);
     private tree: Inst; private palm: Inst;
-    private person = new Inst(personTemplate(), this.plain);
-    private car = new Inst(carTemplate(), this.plain);
-    private bus = new Inst(busTemplate(), this.plain);
-    private bike = new Inst(bikeTemplate(), this.plain);
+    private shrub: Inst;
+    private readonly live = surface('figure');
+    private person = new Inst(personTemplate(), this.live);
+    private sari = new Inst(personTemplate(true), this.live);
+    private car = new Inst(carTemplate(), this.live);
+    private bus = new Inst(busTemplate(), this.live);
+    private bike = new Inst(bikeTemplate(), this.live);
+    private auto = new Inst(autoTemplate(), this.live);
+    /** Vehicles that drive along the mapped streets. */
+    private movers: { kind: Vehicle; line: V2[]; len: number; at: number; speed: number; off: number; color: ColorLike }[] = [];
     private cow = new Inst(cowTemplate(), this.plain);
     private keep: { p: V2[]; x: number; z: number; r: number; pad: number }[] = [];
     readonly ways: { p: V2[]; w: number }[] = [];
@@ -103,7 +115,8 @@ export class Site {
     constructor(readonly lite: boolean, readonly R: number, seed: number) {
         this.r = rng(seed);
         this.tree = new Inst(treeTemplate(seed, !lite), surface('leaf'));
-        this.palm = new Inst(palmTemplate(!lite), this.plain);
+        this.palm = new Inst(palmTemplate(!lite), surface('leaf'));
+        this.shrub = new Inst(shrubTemplate(!lite), surface('leaf'), false);
     }
 
     /** Marks ground as taken, so nothing is scattered on it. */
@@ -152,6 +165,7 @@ export class Site {
         const n = Math.floor((len - 0.6) / st.bay);
         if (n < 1 || blank) return;
         const step = len / n;
+        if (st.shade && len > 9) for (const e of [-1, 1]) this.rod.push(at(M(e * (len / 2 - 0.35), H / 2, 0.12, 0, 0.07, H, 0.07)), '#b9b4a6');
         for (let i = 0; i < n; i++) {
             const u = -len / 2 + step * (i + 0.5);
             if (st.pier) this.part.push(at(M(u - step / 2, 0, st.pier / 2 - 0.05, 0, 0.45, H, st.pier)), st.pierColor ?? st.trim);
@@ -161,6 +175,8 @@ export class Site {
                 this.glass.push(at(M(u, y, 0.04, 0, ww, wh, 0.2)), st.pane ?? '#2b3b45');
                 if (ww > 1.6) this.part.push(at(M(u, y, 0.1, 0, 0.07, wh, 0.12)), st.frame ?? st.trim);
                 if (st.shade) this.part.push(at(M(u, y + wh + 0.16, 0.38, 0, ww + 0.6, 0.1, 0.75)), st.trim);
+                // Air conditioners and the odd open shutter keep long walls from looking stamped out.
+                if (st.shade && this.r() < 0.16) { this.part.push(at(M(u + ww * 0.5, y - 0.85, 0.32, 0, 0.85, 0.58, 0.34)), '#dcdcd6'); this.part.push(at(M(u + ww * 0.42, y - 0.77, 0.42, 0, 0.42, 0.42, 0.16)), '#4a4d50'); }
             }
         }
         if (st.pier) this.part.push(at(M(len / 2, 0, st.pier / 2 - 0.05, 0, 0.45, H, st.pier)), st.pierColor ?? st.trim);
@@ -209,7 +225,7 @@ export class Site {
     }
 
     /** Pitched roof on a rectangle; `ridge` 1 is a gable, less is hipped. */
-    roof(m: THREE.Matrix4, w: number, d: number, h: number, color: ColorLike, ridge = 1) { this.tile.add(taper(w, d, w * ridge, 0.12, h), color, m); }
+    roof(m: THREE.Matrix4, w: number, d: number, h: number, color: ColorLike, ridge = 1, clay = false) { (clay ? this.clay : this.tile).add(taper(w, d, w * ridge, 0.12, h), color, m); }
 
     /** Painted board. Lines run top to bottom; the first number is its share of the height. */
     sign(m: THREE.Matrix4, w: number, h: number, bg: string, fg: string, lines: [number, string][], both = false) {
@@ -239,6 +255,18 @@ export class Site {
         this.trim.add(UNIT_BOX, bg, m.clone().multiply(M(0, -h / 2 - 0.08, 0, 0, w + 0.16, h + 0.16, 0.14)));
     }
 
+    /** Lettering fixed straight on to a wall, with no board behind it. */
+    letters(m: THREE.Matrix4, w: number, h: number, text: string, color: string, weight = 800) {
+        const cv = document.createElement('canvas'); cv.width = 512; cv.height = Math.round((512 * h) / w);
+        const c = cv.getContext('2d')!;
+        c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `${weight} ${cv.height * 0.95}px ${siteFont()}`;
+        c.fillStyle = 'rgba(40,44,50,.45)'; c.fillText(text, 260, cv.height * 0.57, 480); c.fillStyle = color; c.fillText(text, 256, cv.height * 0.54, 480);
+        const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.4, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+        mesh.matrixAutoUpdate = false; mesh.matrix.copy(m); mesh.renderOrder = 3;
+        this.detail.add(mesh);
+    }
+
     /** Compound wall with pillars along a line. */
     wall(line: V2[], h: number, wall: ColorLike, pillar: ColorLike, gap = 4.5) {
         for (let i = 0; i < line.length - 1; i++) {
@@ -254,8 +282,12 @@ export class Site {
         const root = M(x, 0, z, ry), size = h * 0.24;
         this.trim.cyl(x, 0, z, 2.6, 2.6, 0.3, '#3a6fb5', 28); this.trim.cyl(x, 0.3, z, 1.5, 1.5, 0.35, '#f4f1ea', 24); this.trim.cyl(x, 0.65, z, 0.7, 0.6, 0.6, '#d97f3a', 20);
         this.rod.push(span([x, 0.6, z], [x, h, z], 0.09), '#f2f2ee');
-        const rows = (i: number) => { const out: V3[][] = []; for (let k = 0; k <= 8; k++) { const t = k / 8, dz = Math.sin(t * 5) * 0.22 * size * t; out.push([0, 1].map((e) => { const p = new THREE.Vector3(t * size * 1.5, h - (i + e) * (size / 3) - t * t * 0.25 * size, dz).applyMatrix4(root); return [p.x, p.y, p.z] as V3; })); } return out; };
-        ['#e8862e', '#f7f5ee', '#2c7a3f'].forEach((c, i) => this.trim.sheet(rows(i), c, 0.03));
+        ['#e8862e', '#f7f5ee', '#2c7a3f'].forEach((c, i) => {
+            const cloth = new Geo().add(new THREE.PlaneGeometry(size * 1.5, size / 3, 18, 2).translate(size * 0.75, -size / 6, 0), c);
+            const mesh = cloth.build(surface('cloth'));
+            mesh.matrixAutoUpdate = false; mesh.matrix.copy(root).multiply(M(0.08, h - 0.1 - (i * size) / 3, 0)); mesh.frustumCulled = false;
+            this.detail.add(mesh);
+        });
     }
 
     /** Small painted village temple: pillared hall with a stepped tower behind it. */
@@ -291,7 +323,8 @@ export class Site {
             this.walls.add(UNIT_BOX, thatch ? '#c9ac83' : paint, at(M(0, 0.4, -0.9, 0, w - 0.6, h, d - 2.2)));
             for (let i = 0; i < 4; i++) this.part.push(at(M((i / 3 - 0.5) * (w - 0.8), 0.4, d / 2 - 0.3, 0, 0.18, 2, 0.18)), '#6d4a33');
             this.part.push(at(M(0, 0.4, d / 2 - 1.95, 0, 1, 2, 0.12)), '#4f6b45');
-            this.roof(at(M(0, h + 0.1, 0)), w + 0.9, d + 0.9, thatch ? 3 : 2.3, thatch ? '#a48a5c' : ['#a9512f', '#9a4a30', '#b8643c'][Math.floor(r() * 3)], thatch ? 0.55 : 0.8);
+            this.roof(at(M(0, h + 0.1, 0)), w + 0.9, d + 0.9, thatch ? 3 : 2.3, thatch ? '#a48a5c' : ['#a9512f', '#9a4a30', '#b8643c'][Math.floor(r() * 3)], thatch ? 0.55 : 0.8, !thatch);
+            this.trim.add(UNIT_BOX, ['#7c4a3a', '#5e6f7c', '#8a6a3c'][Math.floor(r() * 3)], at(M(0, 0.4, -0.9, 0, w - 0.52, 0.75, d - 2.12)));
         } else {
             const fl = kind > 0.8 ? 2 : 1, H = fl * 3.1;
             this.walls.add(UNIT_BOX, paint, at(M(0, 0, 0, 0, w, H, d)));
@@ -334,18 +367,25 @@ export class Site {
     plant(x: number, z: number, h: number, palm = false) {
         const r = this.r;
         if (palm) this.palm.push(M(x, 0, z, r() * 6.28, h * 1.15));
-        else this.tree.push(M(x, 0, z, r() * 6.28, h * (0.95 + r() * 0.3), h, h * (0.95 + r() * 0.3)), ['#5f8a3e', '#76994a', '#4e7539', '#86a052'][Math.floor(r() * 4)]);
+        else this.tree.push(M(x, 0, z, r() * 6.28, h * (0.95 + r() * 0.3), h, h * (0.95 + r() * 0.3)), GREENS[Math.floor(r() * 4)]);
+    }
+    /** Hedge or bed of shrubs along a line. */
+    hedge(line: V2[], h = 1.1, gap = 0.9, color: ColorLike = '#cfdcae') {
+        for (let i = 0; i < line.length - 1; i++) {
+            const [a, b] = [line[i], line[i + 1]], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / gap));
+            for (let k = 0; k <= n; k++) { const t = k / n, w = h * (1.1 + this.r() * 0.5); this.shrub.push(M(a[0] + (b[0] - a[0]) * t, 0, a[1] + (b[1] - a[1]) * t, this.r() * 6.28, w, h * (0.9 + this.r() * 0.3), w), color); }
+        }
     }
     people(n: number, x: number, z: number, w: number, d: number, colors: string[], h = 1.65, ry = 0) {
         const root = M(x, 0, z, ry), v = new THREE.Vector3();
-        for (let i = 0; i < n; i++) { v.set((this.r() - 0.5) * w, 0, (this.r() - 0.5) * d).applyMatrix4(root); this.person.push(M(v.x, 0, v.z, this.r() * 6.28, h * (0.94 + this.r() * 0.1)), colors[i % colors.length]); }
+        for (let i = 0; i < n; i++) { v.set((this.r() - 0.5) * w, 0, (this.r() - 0.5) * d).applyMatrix4(root); (this.r() < 0.4 ? this.sari : this.person).push(M(v.x, 0, v.z, this.r() * 6.28, h * (0.94 + this.r() * 0.1)), colors[i % colors.length]); }
     }
     /** Rows of pupils standing at assembly. */
     assembly(x: number, z: number, ry: number, cols: number, rows: number, colors: string[], h = 1.45) {
         const root = M(x, 0, z, ry);
         for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) this.person.push(root.clone().multiply(M((i - cols / 2) * 1.05, 0, (j - rows / 2) * 1.05, Math.PI, h * (0.95 + this.r() * 0.08))), colors[(i >> 1) % colors.length]);
     }
-    park(kind: 'car' | 'bus' | 'bike' | 'cow', x: number, z: number, ry: number, color: ColorLike) { this[kind].push(M(x, 0, z, ry), color); }
+    park(kind: Vehicle | 'cow', x: number, z: number, ry: number, color: ColorLike) { this[kind].push(M(x, 0, z, ry), color); }
     traffic(gap: number, minWidth = 6) {
         const r = this.r;
         for (const { p, w } of this.ways) if (w >= minWidth) for (let i = 0; i < p.length - 1; i++) {
@@ -353,10 +393,12 @@ export class Site {
             for (let s = r() * gap; s < len; s += gap * (0.5 + r())) {
                 const x = a[0] + ((b[0] - a[0]) * s) / len, z = a[1] + ((b[1] - a[1]) * s) / len;
                 if (Math.hypot(x, z) > this.R - 10) continue;
-                const side = r() < 0.5 ? 1 : -1, m = M(x, 0, z, ry + (side < 0 ? Math.PI : 0)).multiply(M(0, 0, -w * 0.24)), k = r();
-                if (k < 0.4) this.bike.push(m, ['#a02b2b', '#20242a', '#2b4f8c'][Math.floor(r() * 3)]);
-                else if (k < 0.88) this.car.push(m, ['#f4f4f2', '#aeb4b8', '#30353b', '#8c2323', '#e2b32c'][Math.floor(r() * 5)]);
-                else this.bus.push(m, ['#2f7a4a', '#b5342c', '#e9ecec'][Math.floor(r() * 3)]);
+                const side = r() < 0.5 ? 1 : -1, k = r(), kind: Vehicle = k < 0.36 ? 'bike' : k < 0.5 ? 'auto' : k < 0.9 ? 'car' : 'bus', color = PAINT[kind][Math.floor(r() * PAINT[kind].length)];
+                const lane = kind === 'bike' ? w * 0.36 : w * 0.24;
+                if (r() < 0.55) {
+                    const line = side > 0 ? p : [...p].reverse(), total = length(p), done = length(p.slice(0, i + 1)) + s;
+                    this.movers.push({ kind, line, len: total, at: side > 0 ? done : total - done, speed: (kind === 'bus' ? 5 : 7) + r() * 4, off: lane, color });
+                } else this[kind].push(M(x, 0, z, ry + (side < 0 ? Math.PI : 0)).multiply(M(0, 0, -lane)), color);
             }
         }
     }
@@ -386,11 +428,50 @@ export class Site {
         }));
     }
 
+    /** Sets the moving traffic on its way: returns the per-frame update. */
+    private drive() {
+        const movers = this.lite ? this.movers.filter((_, i) => i % 2) : this.movers;
+        if (!movers.length) return undefined;
+        const shapes = { car: carTemplate(), bus: busTemplate(), bike: bikeTemplate(true), auto: autoTemplate() };
+        // The shadow map is not redrawn for traffic, so each vehicle carries a soft shadow of its own.
+        const shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), softShadow(), movers.length);
+        shade.renderOrder = 2; shade.frustumCulled = false;
+        const groups = (Object.keys(shapes) as Vehicle[]).flatMap((kind) => {
+            const list = movers.map((m, slot) => ({ m, slot })).filter(({ m }) => m.kind === kind);
+            if (!list.length) return [];
+            const mesh = new THREE.InstancedMesh(shapes[kind], this.live, list.length);
+            list.forEach(({ m }, i) => mesh.setColorAt(i, new THREE.Color(m.color)));
+            mesh.receiveShadow = true; mesh.frustumCulled = false;
+            this.detail.add(mesh);
+            return [{ kind, mesh, list }];
+        });
+        this.detail.add(shade);
+        const size: Record<Vehicle, [number, number]> = { car: [4.7, 2.5], bus: [10.6, 3.6], bike: [2.2, 1], auto: [3.2, 1.9] };
+        const place = (dt: number) => {
+            for (const { kind, mesh, list } of groups) {
+                list.forEach(({ m, slot }, i) => {
+                    m.at = (m.at + m.speed * dt) % m.len;
+                    let left = m.at, k = 0, seg = 0;
+                    for (; k < m.line.length - 2; k++) { seg = Math.hypot(m.line[k + 1][0] - m.line[k][0], m.line[k + 1][1] - m.line[k][1]); if (left <= seg) break; left -= seg; }
+                    const [a, b] = [m.line[k], m.line[k + 1]]; seg = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+                    const x = a[0] + ((b[0] - a[0]) * left) / seg, z = a[1] + ((b[1] - a[1]) * left) / seg, edge = this.R - 6 - Math.hypot(x, z);
+                    // Vehicles shrink away at the rim of the modelled ground.
+                    const s = Math.min(1, Math.max(0.001, edge / 8)), at = M(x, 0.06, z, -Math.atan2(b[1] - a[1], b[0] - a[0])).multiply(M(0, 0, -m.off, 0, s));
+                    mesh.setMatrixAt(i, at); shade.setMatrixAt(slot, at.multiply(M(0, 0.03, 0, 0, size[kind][0], 1, size[kind][1])));
+                });
+                mesh.instanceMatrix.needsUpdate = true;
+            }
+            shade.instanceMatrix.needsUpdate = true;
+        };
+        place(0);
+        return place;
+    }
+
     finish(): Place {
         const { group, detail, plain } = this;
-        group.add(this.walls.build(plain), this.trim.build(plain), this.tile.build(surface('roofing')), this.pane.build(surface('glass')), this.glass.build(), this.tree.build(), this.palm.build());
-        detail.add(this.part.build(), this.rod.build(), this.arches.build(), this.person.build(), this.car.build(), this.bus.build(), this.bike.build(), this.cow.build());
-        return { group, detail };
+        group.add(this.walls.build(plain), this.trim.build(plain), this.tile.build(surface('roofing')), this.clay.build(surface('clay')), this.pane.build(surface('glass')), this.glass.build(), this.tree.build(), this.palm.build());
+        detail.add(this.part.build(), this.rod.build(), this.arches.build(), this.person.build(), this.sari.build(), this.shrub.build(), this.car.build(), this.bus.build(), this.bike.build(), this.auto.build(), this.cow.build());
+        return { group, detail, tick: this.drive() };
     }
 }
 

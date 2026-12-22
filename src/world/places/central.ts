@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import raw from '../data/central.json';
-import { Feature, Geo, Inst, M, Place, UNIT_BOX, UNIT_CYL, V2, V3, carTemplate, distToLine, groundDisc, inside, lights, palmTemplate, personTemplate, rectOf, rng, span, surface, treeTemplate } from '../kit';
+import { Feature, Geo, Inst, M, Place, UNIT_BOX, UNIT_CYL, V2, V3, distToLine, groundDisc, inside, lights, palmTemplate, personTemplate, rectOf, rng, span, surface, treeTemplate } from '../kit';
+import { carTemplate, autoTemplate, busTemplate } from '../vehicles';
 
 /**
  * Chennai Central. Harding's 1873 station with Chisholm's clock tower (136 ft).
@@ -324,8 +325,8 @@ export function buildCentral(lite: boolean): Place {
     }
 
     // Street life on Poonamallee High Road.
-    const car = new Inst(carTemplate(), plain), person = new Inst(personTemplate(), plain), auto = new Inst(autoTemplate(), plain), bus = new Inst(busTemplate(), plain);
-    const palm = new Inst(palmTemplate(!lite), plain), tree = new Inst(treeTemplate(5, !lite), surface('leaf'));
+    const car = new Inst(carTemplate(), surface('figure')), person = new Inst(personTemplate(), surface('figure')), auto = new Inst(autoTemplate(), surface('figure')), bus = new Inst(busTemplate(), surface('figure'));
+    const palm = new Inst(palmTemplate(!lite), surface('leaf')), tree = new Inst(treeTemplate(5, !lite), surface('leaf'));
     const roads = data.filter((f) => f.k === 'h' && ['trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'primary_link', 'residential', 'unclassified'].includes(f.h ?? ''));
     for (const f of roads) walk(f.p, 9, (x, z, ry) => {
         if (r() < 0.45 || z < 40) return;
@@ -342,7 +343,7 @@ export function buildCentral(lite: boolean): Place {
         if (local.z > -110 && local.z < 9 && Math.abs(local.x) < 126) continue;
         if (pt[0] > -4 && pt[0] < 90 && pt[1] > -116 && pt[1] < -8) continue; // under the train sheds
         if (solids.some((p) => inside(pt, p) || distToLine(pt, p) < 2) || ways.some((p) => distToLine(pt, p) < 5)) continue;
-        tree.push(M(pt[0], 0, pt[1], r() * 6, 7 + r() * 5), ['#5e7d3c', '#6f8f45', '#4c6c38'][n++ % 3]);
+        tree.push(M(pt[0], 0, pt[1], r() * 6, 7 + r() * 5), ['#e3ecc9', '#cddcae', '#b6cd9b'][n++ % 3]);
     }
     for (let i = 0; i < 24; i++) { const x = -115 + i * 10; bar([x, 0, 27], [x, 9, 27], 0.1, '#8a9195'); bar([x, 9, 27], [x, 9.4, 29.5], 0.07, '#8a9195'); lamps.push(wp(x, 9.2, 29.4)); }
 
@@ -387,24 +388,5 @@ export function coachTemplate() {
     g.taper(0, 3.25, 0, 22.6, 3.1, 22.2, 1.7, 0.55, '#c3c7c8');
     for (const x of [-7.6, 7.6]) for (const o of [-1.2, 1.2]) for (const z of [-0.85, 0.85])
         g.add(new THREE.CylinderGeometry(0.46, 0.46, 0.14, 10).rotateX(Math.PI / 2), '#3a3a3a', M(x + o, 0.3, z));
-    return g.template();
-}
-
-function autoTemplate() {
-    const g = new Geo();
-    g.taper(0, 0.3, 0, 2.5, 1.3, 2.3, 1.25, 0.75, '#e8b416');
-    g.box(-0.2, 1.05, 0, 1.7, 0.6, 1.15, '#2b2a25');
-    g.taper(-0.15, 1.62, 0, 2.05, 1.32, 1.6, 1.05, 0.26, '#f0bf1c');
-    for (const [x, z] of [[1, 0], [-0.8, 0.55], [-0.8, -0.55]]) g.add(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 8).rotateX(Math.PI / 2), '#161616', M(x, 0.24, z));
-    return g.template();
-}
-
-function busTemplate() {
-    const g = new Geo();
-    g.box(0, 0.45, 0, 10.5, 2.55, 2.5, '#ffffff');
-    g.box(0, 1.6, 0, 10, 0.95, 2.56, '#1f262c');
-    for (let i = 0; i < 8; i++) g.box(-4.4 + i * 1.26, 1.58, 0, 0.14, 1, 2.6, '#ffffff');
-    g.box(0, 3, 0, 10.3, 0.16, 2.3, '#e8e8e4');
-    for (const x of [-3.2, 3.4]) for (const z of [-1.1, 1.1]) g.add(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 10).rotateX(Math.PI / 2), '#161616', M(x, 0.5, z));
     return g.template();
 }

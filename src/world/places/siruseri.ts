@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import raw from '../data/siruseri.json';
-import { Feature, Geo, Inst, M, Place, UNIT_BOX, UNIT_CYL, V2, V3, carTemplate, distToLine, groundDisc, inside, lights, palmTemplate, personTemplate, polyGeo, rectOf, rng, span, surface, treeTemplate, water } from '../kit';
+import { Feature, Geo, Inst, M, Place, UNIT_BOX, UNIT_CYL, V2, V3, distToLine, groundDisc, inside, lights, palmTemplate, personTemplate, polyGeo, rectOf, rng, shrubTemplate, span, surface, treeTemplate, water } from '../kit';
+import { carTemplate } from '../vehicles';
 
 /**
  * TCS Siruseri techno park (Carlos Ott / Carlos Ponce de León).
@@ -196,18 +197,18 @@ export function buildSiruseri(lite: boolean): Place {
     const solids = data.filter((f) => f.k === 'b' || f.k === 'w').map((f) => f.p), ways = data.filter((f) => f.k === 'h').map((f) => f.p);
     const boxes = solids.map((p) => { const q = rectOf(p); return { p, x: q.x, z: q.z, r: Math.hypot(q.long, q.short) / 2 + 6 }; });
     const free = (pt: V2, gap: number) => !boxes.some((b) => Math.hypot(pt[0] - b.x, pt[1] - b.z) < b.r && (inside(pt, b.p) || distToLine(pt, b.p) < gap)) && !ways.some((p) => distToLine(pt, p) < gap + 2);
-    const tree = new Inst(treeTemplate(8, !lite), surface('leaf')), palm = new Inst(palmTemplate(!lite), plain), shrub = new Inst(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshStandardMaterial({ roughness: 0.95 }), false);
+    const tree = new Inst(treeTemplate(8, !lite), surface('leaf')), palm = new Inst(palmTemplate(!lite), surface('leaf')), shrub = new Inst(shrubTemplate(!lite), surface('leaf'), false);
     for (let i = 0, n = 0; i < 9000 && n < (lite ? 380 : 780); i++) {
         const a = r() * 6.283, d = Math.sqrt(r()) * 288, pt: V2 = [Math.cos(a) * d, Math.sin(a) * d];
         const court = Math.abs(pt[0] - 3) < 150 && pt[1] > -190 && pt[1] < 210;
         if (!free(pt, 3)) continue;
-        if (court && r() < 0.35) { shrub.push(M(pt[0], 0.3, pt[1], 0, 1.5 + r() * 1.6), '#5d8a3f'); continue; }
+        if (court && r() < 0.35) { shrub.push(M(pt[0], 0, pt[1], r() * 6, 1.5 + r() * 1.6), '#cddcae'); continue; }
         n++;
         if (r() < 0.3) palm.push(M(pt[0], 0, pt[1], r() * 6, 9 + r() * 5));
-        else tree.push(M(pt[0], 0, pt[1], r() * 6, (court ? 5 : 7) + r() * 5), ['#5f8a3e', '#76994a', '#4e7539'][n % 3]);
+        else tree.push(M(pt[0], 0, pt[1], r() * 6, (court ? 5 : 7) + r() * 5), ['#e3ecc9', '#cddcae', '#b6cd9b'][n % 3]);
     }
     for (let z = -120; z < 135; z += 11) for (const x of [-9, 15]) palm.push(M(x, 0, z, z, 9 + r() * 2));
-    const car = new Inst(carTemplate(), plain), person = new Inst(personTemplate(), plain);
+    const car = new Inst(carTemplate(), surface('figure')), person = new Inst(personTemplate(), surface('figure'));
     for (const f of data.filter((q) => q.k === 'h' && !['footway', 'path', 'steps', 'pedestrian'].includes(q.h ?? ''))) for (let i = 0; i < f.p.length - 1; i++) {
         const [a, b] = [f.p[i], f.p[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), ry = -Math.atan2(b[1] - a[1], b[0] - a[0]);
         for (let s = 5; s < len; s += 24 + r() * 50) {
