@@ -36,10 +36,8 @@
 /* ---- first screen ---- */
 .hero { position: relative; display: grid; align-items: center; min-height: min(100dvh, 860px); max-width: 1240px; margin: 0 auto; padding: 100px 40px 60px; }
 .sky { position: absolute; inset: 0 -60px 0 38%; z-index: 0; -webkit-mask: linear-gradient(#000 82%, transparent); mask: linear-gradient(#000 82%, transparent); }
-.planet { position: absolute; left: 50%; top: 54%; width: 100%; max-width: none; height: auto; translate: -50% -50%; -webkit-mask: radial-gradient(circle closest-side, #000 86%, transparent 99%); mask: radial-gradient(circle closest-side, #000 86%, transparent 99%); animation: arrive 1.6s var(--ease) backwards; }
+.planet { position: absolute; left: 50%; top: 50%; width: 100%; max-width: none; height: auto; translate: -50% -50%; -webkit-mask: radial-gradient(circle closest-side, #000 86%, transparent 99%); mask: radial-gradient(circle closest-side, #000 86%, transparent 99%); animation: arrive 1.6s var(--ease) backwards; }
 @keyframes arrive { from { transform: scale(.86) rotate(-14deg); opacity: 0; } }
-.portrait { position: absolute; left: 50%; bottom: 0; height: 74%; width: auto; max-width: none; translate: -50% 0; filter: drop-shadow(0 18px 30px rgb(8 8 30 / .55)); animation: stand .9s .35s var(--ease) backwards; }
-@keyframes stand { from { transform: translateY(60px); opacity: 0; } }
 .intro { position: relative; z-index: 1; width: min(520px, 100%); }
 .board { display: grid; grid-template-columns: auto auto; justify-content: center; column-gap: 22px; align-items: baseline; text-align: center; background: var(--board); color: #000; border: 3px solid #000; outline: 5px solid var(--board); border-radius: 4px; margin: 5px 5px 30px; padding: 14px 18px 12px; line-height: 1.2; transform-origin: 50% 0; animation: hang 1.2s .1s var(--ease) backwards; }
 @keyframes hang { from { transform: perspective(600px) rotateX(-75deg); opacity: 0; } 45% { transform: perspective(600px) rotateX(15deg); opacity: 1; } 72% { transform: perspective(600px) rotateX(-5deg); } }
@@ -152,8 +150,7 @@
   .page { font-size: 1rem; }
   .hero { display: block; min-height: 0; padding: 0 20px 8px; }
   .sky { position: relative; inset: auto; height: 340px; margin: 0 -20px; overflow: hidden; }
-  .planet { top: 66%; width: 560px; }
-  .portrait { height: 236px; }
+  .planet { top: 64%; width: min(104%, 440px); }
   .intro { margin-top: -26px; }
   .board { margin-bottom: 22px; padding: 10px 12px 8px; }
   .actions { gap: 10px; }

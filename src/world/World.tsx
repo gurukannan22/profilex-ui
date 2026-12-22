@@ -1,9 +1,7 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import portrait from '@/assets/profile_char.png';
 import { useLanguage } from '@/context/LanguageContext';
 import type { World as Engine } from './engine';
 import { STOPS } from './stops';
@@ -166,8 +164,6 @@ export function World() {
         let raf = 0, x = 0, y = 0;
         const paint = () => {
             raf = 0;
-            el.style.setProperty('--px', ((x / innerWidth) * 2 - 1).toFixed(3));
-            el.style.setProperty('--py', ((y / innerHeight) * 2 - 1).toFixed(3));
             for (const g of el.querySelectorAll<HTMLElement>(`.${css.glass}`)) {
                 const r = g.getBoundingClientRect();
                 g.style.setProperty('--mx', `${Math.round(x - r.left)}px`); g.style.setProperty('--my', `${Math.round(y - r.top)}px`);
@@ -256,7 +252,6 @@ export function World() {
                 <section ref={setPanel} className={`${css.glass} ${css.panel}`} data-hero={stop === 0 || undefined} data-folded={folded || undefined} key={stop} aria-live="polite">
                     {stop === 0 && (
                         <>
-                            <div className={css.photo}><Image src={portrait} alt="" className={css.portrait} priority /></div>
                             <Board as="h1" ta="குரு கண்ணன்" hi="गुरु कण्णन" en="Guru Kannan" note={t.profile.role} />
                             <div className={css.body}>
                                 <p className={css.lead}>{t.ui.hero.description}</p>
