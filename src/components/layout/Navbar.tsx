@@ -16,9 +16,9 @@ const navItemsKeys = [
         children: [
             { nameKey: 'experience', href: '#experience', isAnchor: true },
             { nameKey: 'education', href: '#education', isAnchor: true },
-            { nameKey: 'upskilling', href: "/#upskilling", isAnchor: true },
-            { nameKey: 'givingBack', href: "/#giving-back", isAnchor: true },
-            { nameKey: 'honors', href: "/#honors", isAnchor: true },
+            { nameKey: 'upskilling', href: "#upskilling", isAnchor: true },
+            { nameKey: 'givingBack', href: "#giving-back", isAnchor: true },
+            { nameKey: 'honors', href: "#honors", isAnchor: true },
         ]
     },
     { nameKey: 'about', href: '#about-me', isAnchor: true },
