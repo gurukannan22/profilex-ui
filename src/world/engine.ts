@@ -1,13 +1,23 @@
 import * as THREE from 'three';
 import { Place, shared } from './kit';
-import { Light, SPACE_LIGHT, STOPS, View } from './stops';
+import { Light, SPACE_LIGHT, STOPS, View, lonAt } from './stops';
 import { R, buildPlanet, dirAt, placeMatrix } from './planet';
 import { buildCentral } from './places/central';
 import { buildTemple } from './places/temple';
 import { buildSiruseri } from './places/siruseri';
 import { buildSeaLink } from './places/sealink';
+import { buildJipmer } from './places/jipmer';
+import { buildMelandal } from './places/melandal';
+import { buildKabilar, buildKcsm, buildLakshmi, buildSky } from './places/schools';
+import { buildArunai } from './places/arunai';
+import { buildGalent, buildNeurealm } from './places/offices';
 
-/** Stop 0 is the whole planet; 1…4 are places; the last is the planet again, for contact. */
+const MAKERS: Record<string, (lite: boolean) => Place> = {
+    jipmer: buildJipmer, melandal: buildMelandal, lakshmi: buildLakshmi, kcsm: buildKcsm, kabilar: buildKabilar, sky: buildSky, arunai: buildArunai,
+    temple: buildTemple, central: buildCentral, galent: buildGalent, neurealm: buildNeurealm, sealink: buildSeaLink, siruseri: buildSiruseri,
+};
+
+/** Stop 0 is the whole planet, then the places in order; the last is the planet again, for contact. */
 export const LAST = STOPS.length + 1;
 const isPlace = (i: number) => i >= 1 && i <= STOPS.length;
 
@@ -97,30 +107,36 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     };
 
     /* ---------- build ---------- */
-    const total = STOPS.length + 1;
+    const total = 3;
     hooks.onProgress(0, total);
     await nextFrame();
     const planet = buildPlanet(lite);
     scene.add(planet.group, planet.train.group, planet.clouds.mesh);
-    const makers = [buildCentral, buildTemple, buildSiruseri, buildSeaLink];
-    const places: (Place & { m: THREE.Matrix4; inv: THREE.Quaternion })[] = [];
-    for (let i = 0; i < makers.length; i++) {
-        hooks.onProgress(i + 1, total);
-        await nextFrame();
-        const p = makers[i](lite), m = placeMatrix(i), root = new THREE.Group();
-        root.matrixAutoUpdate = false; root.matrix.copy(m); root.add(p.group, p.detail);
+    const places = STOPS.map((_, i) => {
+        const m = placeMatrix(i), root = new THREE.Group();
+        root.matrixAutoUpdate = false; root.matrix.copy(m);
         scene.add(root);
-        // Point sizes are authored in planet units already, so nothing to rescale.
-        places.push({ ...p, m, inv: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(m)) });
-    }
+        return { m, root, inv: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(m)), built: null as Place | null };
+    });
+    /** Places are built when first needed; the rest follow in quiet moments. */
+    const ensure = (i: number) => {
+        const p = places[i];
+        if (!p || p.built) return;
+        p.built = MAKERS[STOPS[i].id](lite);
+        p.root.add(p.built.group, p.built.detail);
+        shadowKey = '';
+    };
+    let shadowKey = '';
+    const first = STOPS.findIndex((s) => s.id === location.hash.slice(1));
+    for (const [n, i] of [Math.max(0, first), Math.max(0, first) + 1].entries()) { hooks.onProgress(n + 1, total); await nextFrame(); ensure(i); }
     const lights: Light[] = [SPACE_LIGHT, ...STOPS.map((s) => s.light), { ...SPACE_LIGHT, sun: [230, 20], sunColor: '#ffb27c' }];
     const envs = lights.map(envFor);
     pmrem.dispose();
 
     /* ---------- camera ---------- */
-    const FAR_LON = [-14, 0, 0, 0, 0, 212];
+    const FAR_LON = (i: number) => (i ? lonAt(STOPS.length - 1) - 34 : 22);
     let stop = 0, poi: string | null = null;
-    const homeView = (i: number): View => (isPlace(i) ? (canvas.clientWidth < canvas.clientHeight && STOPS[i - 1].tall) || STOPS[i - 1].view : { target: [0, 0, 0], dist: 0.86, az: FAR_LON[i] ?? 0, el: 21 });
+    const homeView = (i: number): View => (isPlace(i) ? (canvas.clientWidth < canvas.clientHeight && STOPS[i - 1].tall) || STOPS[i - 1].view : { target: [0, 0, 0], dist: 0.86, az: FAR_LON(i), el: 21 });
     let goal: View = { ...homeView(0) }, now: View = { ...goal, target: [...goal.target] };
     let inset = { x: 0, y: 0 };
     const insetNow = { x: 0, y: 0 };
@@ -131,7 +147,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
 
     const poseOf = (i: number, v: View): Pose => {
         if (!isPlace(i)) {
-            const pos = dirAt(rad(v.az), rad(v.el)).multiplyScalar(455 * v.dist * Math.min(1.75, fit() * (canvas.clientWidth < 760 ? 1.12 : 1)));
+            const pos = dirAt(rad(v.az), rad(v.el)).multiplyScalar(455 * v.dist * Math.min(2.2, fit() * (canvas.clientWidth < 760 ? 1.45 : 1)));
             return { pos, at: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
         }
         const m = places[i - 1].m, at = new THREE.Vector3(...v.target);
@@ -140,7 +156,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         return { pos: pos.applyMatrix4(m), at: at.applyMatrix4(m), up: new THREE.Vector3(0, 1, 0).transformDirection(m) };
     };
 
-    const lonOf = (i: number) => (isPlace(i) ? rad(STOPS[i - 1].lon) : i === 0 ? rad(-30) : rad(330));
+    const lonOf = (i: number) => rad(isPlace(i) ? lonAt(i - 1) : i === 0 ? -11 : lonAt(STOPS.length - 1) + 11);
     let trainLon = lonOf(0);
     planet.train.set(trainLon);
 
@@ -165,6 +181,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         if (to < 0 || to > LAST || (to === stop && !trip && !poi)) return;
         if (to === stop && !trip) { poi = null; goal = { ...homeView(to), target: [...homeView(to).target] }; return; }
         const from = stop, a: Pose = { pos: camera.position.clone(), at: lastPose.at.clone(), up: lastPose.up.clone() };
+        if (isPlace(to)) ensure(to - 1);
         const ride = isPlace(from) && isPlace(to) && Math.abs(to - from) === 1;
         let lon1 = lonOf(to);
         const lon0 = trainLon;
@@ -174,7 +191,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         goal = { ...homeView(to), target: [...homeView(to).target] };
         now = { ...goal, target: [...goal.target] };
         hooks.onLeave();
-        trip = { from, to, a, t: 0, dur: ride ? 9 : 4.2, speed: 1, lon0, lon1, ride };
+        trip = { from, to, a, t: 0, dur: ride ? 7 : 4.2, speed: 1, lon0, lon1, ride };
         if (instant || calm.matches) trip.t = 1;
     };
 
@@ -231,7 +248,6 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         cur.night = mix(cur.night, l.night); cur.space = mix(cur.space, isPlace(i) ? 0 : 1);
     };
     applyLight(0, 1);
-    let shadowKey = '';
 
     const resize = () => {
         const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -245,7 +261,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     ro.observe(canvas);
 
     const v = new THREE.Vector3();
-    let arrived = -1;
+    let arrived = -1, quiet = 0;
     const frame = (dt: number, time: number) => {
         shared.uTime.value = calm.matches ? 0 : time;
         // Where are we?
@@ -322,12 +338,14 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
 
         planet.train.set(trainLon);
         places.forEach((p, i) => {
+            if (!p.built) return;
             const d = camera.position.distanceTo(v.setFromMatrixPosition(p.m));
             // From orbit, skip the places on the far side of the globe.
             const facing = v.normalize().dot(camera.position) > R * 0.82;
-            p.group.parent!.visible = d < 95 || (alt > 60 && facing) || (i === stop - 1 && facing);
-            p.detail.visible = d < 95;
-            if (d < 95 && !calm.matches) p.tick?.(Math.min(dt, 0.05), time);
+            const here = i === stop - 1, near = d < 62 || (here && d < 110);
+            p.root.visible = near || (alt > 60 && facing) || (here && facing);
+            p.built.detail.visible = near;
+            if (near && !calm.matches) p.built.tick?.(Math.min(dt, 0.05), time);
         });
 
         for (const m of markers) {
@@ -352,18 +370,25 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
 
         sky.position.copy(camera.position);
         renderer.render(scene, camera);
+
+        // Build one waiting place at a time while nothing is moving, the next stop first.
+        quiet = trip || pointers.size ? 0 : quiet + dt;
+        if (quiet > (isPlace(stop) ? 1.6 : 0.35)) {
+            const next = [stop, ...STOPS.keys()].find((i) => places[i] && !places[i].built);
+            if (next !== undefined) { ensure(next); quiet = 0; }
+        }
     };
 
     let raf = 0, last = performance.now(), slow = 0, frames = 0, running = true, clock = 0;
     const loop = (t: number) => {
         if (!running) return;
         raf = requestAnimationFrame(loop);
-        const real = (t - last) / 1000;
+        const real = (t - last) / 1000; // long gaps are builds or tab switches, not slow frames
         last = t;
         const dt = Math.min(real, 0.1);
         clock += dt;
         // Drop resolution if the device cannot keep up.
-        if (real < 0.5) { slow += real; frames++; }
+        if (real < 0.3) { slow += real; frames++; }
         if (frames >= 50) {
             const avg = slow / frames;
             if (avg > 0.03 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.82); resize(); }

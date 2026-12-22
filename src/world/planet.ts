@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import hillData from './data/arunachala.json';
-import { STOPS } from './stops';
+import { STOPS, lonAt, sideOf } from './stops';
 import { Geo, Inst, M, UNIT_BOX, UNIT_CYL, V3, palmTemplate, rng, span, surface, treeTemplate, water } from './kit';
 import { coachTemplate } from './places/central';
 
@@ -17,15 +17,15 @@ export function dirAt(lon: number, lat: number, out = new THREE.Vector3()) {
 
 /** Matrix taking a place's metres (x east, y up, z south) onto the planet. */
 export function placeMatrix(i: number) {
-    const s = STOPS[i], lon = THREE.MathUtils.degToRad(s.lon);
-    const up = dirAt(lon, LAT), east = new THREE.Vector3(Math.cos(lon), 0, -Math.sin(lon));
+    const s = STOPS[i], lon = THREE.MathUtils.degToRad(lonAt(i));
+    const up = dirAt(lon, LAT * sideOf(i)), east = new THREE.Vector3(Math.cos(lon), 0, -Math.sin(lon));
     const south = new THREE.Vector3().crossVectors(east, up);
     return new THREE.Matrix4().makeBasis(east, up, south)
         .setPosition(up.clone().multiplyScalar(TABLE))
-        .multiply(M(0, 0, 0, THREE.MathUtils.degToRad(s.yaw), s.scale));
+        .multiply(M(0, 0, 0, THREE.MathUtils.degToRad(s.yaw + (sideOf(i) < 0 ? 180 : 0)), s.scale));
 }
 
-const centres = STOPS.map((s) => dirAt(THREE.MathUtils.degToRad(s.lon), LAT));
+const centres = STOPS.map((_, i) => dirAt(THREE.MathUtils.degToRad(lonAt(i)), LAT * sideOf(i)));
 const SEA = STOPS.findIndex((s) => s.id === 'sealink');
 
 function hash(x: number, y: number, z: number) {
@@ -125,7 +125,10 @@ export function buildPlanet(lite: boolean) {
         const c = d.dot(centres[SEA]);
         const w = c > 0.8 ? 1 - smooth(A0, A0 + 0.22, Math.acos(Math.min(1, c))) : 0;
         let r = R - 0.9 + (TABLE / Math.max(c, 0.5) - R + 0.9) * w;
-        for (let i = 0; i < centres.length; i++) if (i !== SEA && d.dot(centres[i]) > Math.cos(A1 + 0.05)) r = Math.min(r, TABLE - 3);
+        for (let i = 0; i < centres.length; i++) if (i !== SEA) {
+            const k = d.dot(centres[i]);
+            if (k > 0.8) r = Math.min(r, TABLE - 3 + (r - TABLE + 3) * smooth(A1 + 0.02, A1 + 0.16, Math.acos(Math.min(1, k))));
+        }
         return r;
     }), '#1e6c80', 1.2));
 
