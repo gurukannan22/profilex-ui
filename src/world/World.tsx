@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import portrait from '@/assets/profile_char.png';
+import portrait from '@/assets/guru.webp';
 import { useLanguage } from '@/context/LanguageContext';
 import type { World as Engine } from './engine';
 import { STOPS } from './stops';
