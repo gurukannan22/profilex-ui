@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import raw from '../data/temple.json';
-import { Feature, Geo, Inst, M, Place, V2, V3, distToLine, groundDisc, inside, palmTemplate, personTemplate, polyGeo, rectOf, rng, surface, treeTemplate, water } from '../kit';
+import { Feature, Geo, Inst, M, Place, V2, V3, distToLine, groundDisc, inside, lights, palmTemplate, personTemplate, polyGeo, rectOf, rng, surface, treeTemplate, water } from '../kit';
+import { Lamps } from '../lamps';
+import { STOPS } from '../stops';
 import { carTemplate } from '../vehicles';
 
 /**
@@ -81,7 +83,7 @@ function pillar() {
     return g.template();
 }
 
-type Kit = { fig: Inst; pil: Inst; kut: Inst; sal: Inst; kal: Inst; body: Geo; stone: Geo };
+type Kit = { fig: Inst; pil: Inst; kut: Inst; sal: Inst; kal: Inst; body: Geo; stone: Geo; lamps: Lamps; gap: number };
 
 type GopuramOpts = { x: number; z: number; ry: number; w: number; d: number; H: number; tiers: number; tint?: string };
 
@@ -148,6 +150,13 @@ function gopuram(k: Kit, o: GopuramOpts) {
         S(y + h * 0.6, W - inset * 1.3, D - inset * 1.3, W - 0.1, D - 0.1, h * 0.06, LIME);
         S(y + h * 0.66, W - 0.1, D - 0.1, W - inset, D - inset, h * 0.05, LIME_SHADE);
 
+        // Festival bulbs run round the cornice of every tier, lit from the bottom up.
+        const bulb = i % 3 === 1 ? ['#ff4f8e', '#46b4ff', '#5fe08a', '#ff7a3c'][((i - 1) / 3) % 4] : '#ffb84a', lit = 0.04 + 0.5 * (y / H);
+        const post = (sx: number, sz: number, yy: number, w2: number, d2: number) => new THREE.Vector3((sx * w2) / 2, yy, (sz * d2) / 2).applyMatrix4(root).toArray() as V3;
+        const ringOf = (sx: number, sz: number) => post(sx, sz, y + h * 0.68, W + 0.5, D + 0.5);
+        for (const [p0, p1] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) k.lamps.row(ringOf(p0[0], p0[1]), ringOf(p1[0], p1[1]), k.gap, bulb, 1.9, lit);
+        for (const e of [-1, 1]) for (const f of [-1, 1]) k.lamps.row(post(e, f, y, W + 0.4, D + 0.4), post(e, f, y + h, W1 + 0.4, D1 + 0.4), k.gap, '#fff0c4', 1.5, lit);
+
         // Central opening on each long face, flanked by door guardians.
         const bay = W * 0.17;
         for (const f of [-1, 1]) {
@@ -210,6 +219,8 @@ function gopuram(k: Kit, o: GopuramOpts) {
         k.body.add(new THREE.TorusGeometry(r * 0.96, r * 0.13, 6, 16, Math.PI), LIME, at(s * W * 0.51, ry0, 0, Math.PI / 2, 1, rise / r, 1));
         k.fig.push(at(s * W * 0.53, ry0, 0, (s * Math.PI) / 2, rise * 0.8), tint);
     }
+    const eave = (e: number, f: number) => new THREE.Vector3((e * W) / 2, ry0 + (f ? 0 : rise + 0.3), f * r * 1.1).applyMatrix4(root).toArray() as V3;
+    for (const f of [-1, 0, 1]) k.lamps.row(eave(-1, f), eave(1, f), k.gap * 0.8, '#ffd27a', 1.3, 0.04 + 0.5 * (ry0 / H));
     const nk = o.tiers >= 9 ? o.tiers + (o.tiers % 2 ? 0 : 1) : 5;
     for (let i = 0; i < nk; i++) k.kal.push(at(-W * 0.44 + (i / (nk - 1)) * W * 0.88, ry0 + rise, 0, 0, topH * 0.24));
 }
@@ -222,7 +233,7 @@ export function buildTemple(lite: boolean): Place {
     const k: Kit = {
         fig: new Inst(figure(), stucco), pil: new Inst(pilaster(), stucco), kut: new Inst(kuta(), stucco), sal: new Inst(sala(), stucco),
         kal: new Inst(kalasam(), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.3 })),
-        body: new Geo(), stone: new Geo(),
+        body: new Geo(), stone: new Geo(), lamps: new Lamps(), gap: lite ? 2.8 : 1.7,
     };
 
     // The four great gateways, on their mapped footprints.
@@ -245,6 +256,7 @@ export function buildTemple(lite: boolean): Place {
             const len = Math.hypot(bx - ax, bz - az), ry = -Math.atan2(bz - az, bx - ax);
             if (len < 2) continue;
             const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+            k.lamps.row([ax, h + 1.3, az], [bx, h + 1.3, bz], k.gap * 1.6, '#ff9a34', 2.2, 0.6 + 0.12 * (i / p.length));
             k.stone.box(mx, 0, mz, len, h, t, color, ry);
             k.stone.taper(mx, h, mz, len, t + 0.7, len, 0.3, 0.8, cap, ry);
             const n = Math.floor(len / 14);
@@ -326,6 +338,10 @@ export function buildTemple(lite: boolean): Place {
                 put(k.stone, (e * L) / 2, 0, 0, 0.9, y, D, s % 2 ? '#c2604a' : '#e6dac4');
             }
         }
+        for (const s of [0, 2, 4]) for (const e of [-1, 1]) {
+            const L = (q.long + 7 - s * 1.7) / 2, D = (q.short + 7 - s * 1.7) / 2, y = 1.8 - s * 0.3, at = (x: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(root).toArray() as V3;
+            k.lamps.row(at(-L, e * D), at(L, e * D), k.gap * 0.9, '#ff9a34', 0.8, 0.72); k.lamps.row(at(e * L, -D), at(e * L, D), k.gap * 0.9, '#ff9a34', 0.8, 0.76);
+        }
         group.add(water(new THREE.PlaneGeometry(q.long, q.short).rotateX(-Math.PI / 2).applyMatrix4(root.clone().multiply(M(0, 0.45, 0))), '#3f6b45', 0.5));
         if (id === 91456708) { put(k.stone, 0, 0, 0, 6, 1.4, 6, GRANITE); for (const a of [-1, 1]) for (const b of [-1, 1]) pil.push(root.clone().multiply(M(a * 2.2, 1.4, b * 2.2, 0, 0.8, 3.6, 0.8)), '#c4b6a2'); put(k.stone, 0, 5, 0, 6.4, 0.6, 6.4, '#d8c7a8'); }
     }
@@ -366,6 +382,18 @@ export function buildTemple(lite: boolean): Place {
         if (n % 4 === 0) tree.push(M(pt[0] + w * 0.75, 0, pt[1], r() * 6, 5 + r() * 4), '#cddcae');
     }
 
+    // Clay lamps set out on both sides of the paths, and lamps for the streets.
+    const heads: V2[] = [];
+    for (const f of data) if (f.k === 'h') {
+        const foot = ['footway', 'path', 'steps', 'pedestrian'].includes(f.h ?? '');
+        for (let i = 0; i < f.p.length - 1; i++) {
+            const [a, b] = [f.p[i], f.p[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / len, nz = (b[0] - a[0]) / len;
+            if (foot) for (const e of [-1.9, 1.9]) k.lamps.row([a[0] + nx * e, 0.3, a[1] + nz * e], [b[0] + nx * e, 0.3, b[1] + nz * e], k.gap * 1.7, '#ff9a34', 0.8, 0.8);
+            for (let s = 12; s < len; s += 30) { const q: V2 = [a[0] + ((b[0] - a[0]) * s) / len, a[1] + ((b[1] - a[1]) * s) / len]; if (Math.hypot(...q) < 250) heads.push(q); }
+        }
+    }
+    group.add(lights(heads.map(([x, z]) => [x + 2, 6.5, z + 2]), '#ffcf8e', 0.55));
+
     // Pilgrims and traffic.
     const person = new Inst(personTemplate(), surface('figure')), car = new Inst(carTemplate(), surface('figure'));
     const cloth = ['#e8762c', '#f2efe6', '#c8303c', '#e9b52f', '#2f7f83', '#7b3f8c', '#f2efe6'];
@@ -395,11 +423,13 @@ export function buildTemple(lite: boolean): Place {
             if (!foot) { line(f.p); c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 0.4; c.stroke(); }
         }
         for (const f of data) if (f.k === 'b') { line(f.p, true); c.strokeStyle = 'rgba(50,35,20,.28)'; c.lineWidth = 4; c.stroke(); }
-    }));
+    }, heads));
     for (const f of data) if (f.k === 'w' && f.id === 205434133) group.add(water(polyGeo(f.p, 0.25), '#47684a', 0.5));
 
     group.add(k.body.build(stucco), k.stone.build(stone), k.kal.build(), tree.build(), house.build(), roofBit.build(), pil.build(), k.sal.build(), k.kut.build());
     detail.add(k.fig.build(), k.pil.build(), palm.build(), person.build(), car.build());
-    return { group, detail };
+    const strings = k.lamps.build(STOPS.find((s) => s.id === 'temple')!.scale);
+    group.add(strings);
+    return { group, detail, festival: strings };
 }
 

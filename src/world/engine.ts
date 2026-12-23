@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { NOISE, Place, loadTextures, shared } from './kit';
 import { createPost } from './post';
+import { createRain } from './rain';
+import { Office, Touch, buildOffice } from './office';
+import { Sky, lightFor } from './sky';
 import { Light, SPACE_LIGHT, STOPS, View, lonAt } from './stops';
 import { R, buildPlanet, dirAt, placeMatrix } from './planet';
 import { buildCentral } from './places/central';
@@ -21,7 +24,8 @@ const MAKERS: Record<string, (lite: boolean) => Place> = {
 export const LAST = STOPS.length + 1;
 const isPlace = (i: number) => i >= 1 && i <= STOPS.length;
 
-export type Marker = { el: HTMLElement; kind: 'stop' | 'poi'; stop: number; poi?: string };
+/** 'thing' marks an object in the office; `poi` then holds its id. */
+export type Marker = { el: HTMLElement; kind: 'stop' | 'poi' | 'thing'; stop: number; poi?: string };
 type Hooks = {
     onProgress: (done: number, total: number) => void;
     onArrive: (stop: number) => void;
@@ -30,14 +34,16 @@ type Hooks = {
     onSlow: () => void;
     /** Called on every frame of a trip, with k running from 0 to 1. */
     onTravel: (from: number, to: number, k: number) => void;
+    /** An object in the office was tapped. */
+    onTouch: (id: Touch) => void;
 };
-/** Fair-weather cloud over a direction; q is the sky flattened onto a plane. */
+/** Cloud over a direction, closing over when it rains; q is the sky flattened onto a plane. */
 const CLOUDS = /* glsl */ `
     float billow(vec3 q){ return vnoise(q)*.52+vnoise(q*2.1+3.)*.27+vnoise(q*4.3+7.)*.14+vnoise(q*9.1)*.07; }
-    vec4 clouds(vec3 n, float e, vec3 up, vec3 sun, float drift){
+    vec4 clouds(vec3 n, float e, vec3 up, vec3 sun, float drift, float rain){
         if (e < .015) return vec4(0.);
         vec3 q = (n-up*e)/(e+.16)*1.15 + up*drift + drift*.7;
-        float a = billow(q), b = billow(q+sun*.22), k = smoothstep(.5,.74,a);
+        float a = billow(q), b = billow(q+sun*.22), k = smoothstep(.5-.45*rain,.74-.4*rain,a);
         return vec4(vec3(1.)-vec3(.34,.29,.22)*smoothstep(-.06,.12,b-a+k*.05), k*smoothstep(.015,.2,e));
     }`;
 type Pose = { pos: THREE.Vector3; at: THREE.Vector3; up: THREE.Vector3 };
@@ -79,18 +85,18 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     const hemi = new THREE.HemisphereLight('#fff', '#888', 1);
     scene.add(sun, sun.target, hemi);
 
-    const skyU = { zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, up: { value: new THREE.Vector3(0, 1, 0) }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, space: { value: 1 }, stars: { value: 1 }, dip: { value: 0 }, drift: shared.uTime };
+    const skyU = { zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, up: { value: new THREE.Vector3(0, 1, 0) }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, space: { value: 1 }, stars: { value: 1 }, dip: { value: 0 }, rain: { value: 0 }, drift: shared.uTime };
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: skyU,
         vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=(projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.)).xyww; }',
-        fragmentShader: `varying vec3 d; uniform vec3 zenith,horizon,up,sunDir,sunCol; uniform float space,stars,dip,drift;
+        fragmentShader: `varying vec3 d; uniform vec3 zenith,horizon,up,sunDir,sunCol; uniform float space,stars,dip,rain,drift;
             ${NOISE}${CLOUDS}
             float h(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
             void main(){ vec3 n=normalize(d); float e=dot(n,up)+dip;
               vec3 air=mix(horizon,zenith,pow(smoothstep(-.02,.42,e),.6));
               float s=max(dot(n,sunDir),0.);
-              air+=sunCol*(pow(s,9.)*.16+pow(s,90.)*.35+smoothstep(.9993,.9997,s)*3.);
-              if (space < .98) { vec4 cl = clouds(n,e,up,sunDir,drift*.006); float day = clamp(dot(sunCol,vec3(.4))*1.2,0.,1.); air = mix(air, cl.rgb*mix(horizon,sunCol,.55)*(1.05+.5*pow(s,6.))*day, cl.a*.86); }
+              air+=sunCol*(pow(s,9.)*.16+pow(s,90.)*.35+smoothstep(.9993,.9997,s)*3.*(1.-rain));
+              if (space < .98) { vec4 cl = clouds(n,e,up,sunDir,drift*(.006+.012*rain),rain); float day = max(clamp(dot(sunCol,vec3(.4))*1.2,0.,1.), rain*.9); air = mix(air, cl.rgb*mix(horizon,sunCol,.55*(1.-rain))*(1.05+.5*pow(s,6.))*day, cl.a*.86); }
               vec3 deep=mix(zenith*1.5,horizon*.8,smoothstep(-.9,.9,n.y*.8+n.x*.45));
               deep+=sunCol*pow(s,4.)*.1;
               vec3 c=mix(air,deep,space);
@@ -115,20 +121,23 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
 
     // What glass, water and metal reflect: the same sky, clouds and sun, over a hazy skyline.
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const envFor = (l: Light, clear: boolean) => {
+    const envFor = (l: Light, clear: boolean, wet: number) => {
         const s = new THREE.Scene();
-        const m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(l.sky) }, b: { value: new THREE.Color(l.horizon) }, g: { value: new THREE.Color(l.ground) }, sun: { value: bearing(l.sun[0], l.sun[1]) }, sc: { value: new THREE.Color(l.sunColor) }, on: { value: clear ? 1 : 0 } },
+        const m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(l.sky) }, b: { value: new THREE.Color(l.horizon) }, g: { value: new THREE.Color(l.ground) }, sun: { value: bearing(l.sun[0], l.sun[1]) }, sc: { value: new THREE.Color(l.sunColor) }, on: { value: clear ? 1 : 0 }, rain: { value: wet }, dim: { value: 1 - 0.7 * l.night } },
             vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-            fragmentShader: `varying vec3 d; uniform vec3 a,b,g,sun,sc; uniform float on; ${NOISE}${CLOUDS}
+            fragmentShader: `varying vec3 d; uniform vec3 a,b,g,sun,sc; uniform float on,rain,dim; ${NOISE}${CLOUDS}
                 void main(){ vec3 n=normalize(d); float e=n.y; vec3 up=vec3(0.,1.,0.);
-                  vec3 sky=mix(b,a,pow(clamp(e,0.,1.),.5)); vec4 c=clouds(n,e,up,sun,0.); sky=mix(sky,c.rgb*mix(b,sc,.5)*1.15,c.a*on);
-                  sky+=sc*pow(max(dot(n,sun),0.),60.)*2.5*on;
+                  vec3 sky=mix(b,a,pow(clamp(e,0.,1.),.5)); vec4 c=clouds(n,e,up,sun,0.,rain); sky=mix(sky,c.rgb*mix(b,sc,.5*dim*(1.-rain))*mix(.5,1.15,dim),c.a*on);
+                  sky+=sc*pow(max(dot(n,sun),0.),60.)*2.5*on*dim*(1.-rain);
                   float az=atan(n.x,n.z)*9., roof=.03+.07*h13(vec3(floor(az*2.),1.,1.))*step(.35,h13(vec3(floor(az*2.),4.,2.)))+.03*vnoise(vec3(az*3.,0.,0.));
                   vec3 land=mix(g*.55,b*.5,smoothstep(-.2,.08,e));
                   vec3 k=mix(land,sky,smoothstep(roof-.006,roof+.006,mix(e+.03,e,on)));
                   gl_FragColor=vec4(on>.5?k:(e>0.?sky:mix(b*.7,g*.5,clamp(-e*4.,0.,1.))),1.); }` });
-        s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), m));
-        return pmrem.fromScene(s).texture;
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), m);
+        s.add(ball);
+        const made = pmrem.fromScene(s);
+        ball.geometry.dispose(); m.dispose();
+        return made;
     };
 
     /* ---------- build ---------- */
@@ -152,12 +161,28 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         p.root.add(p.built.group, p.built.detail);
         shadowKey = '';
     };
+    const deepam = planet.group.getObjectByName('deepam');
     let shadowKey = '';
     const first = STOPS.findIndex((s) => s.id === location.hash.slice(1));
     for (const [n, i] of [Math.max(0, first), Math.max(0, first) + 1].entries()) { hooks.onProgress(n + 1, total); await nextFrame(); ensure(i); }
+    const weather: Sky = { time: params.has('still') ? 'day' : 'live', rain: false, festival: false };
     const lights: Light[] = [SPACE_LIGHT, ...STOPS.map((s) => s.light), { ...SPACE_LIGHT, sun: [230, 20], sunColor: '#ffb27c' }];
-    const envs = lights.map((l, i) => envFor(l, isPlace(i)));
-    pmrem.dispose();
+    /** Reflections are drawn when a stop is first seen under a given sky. */
+    const envs = new Map<number, THREE.WebGLRenderTarget>();
+    const envOf = (i: number) => {
+        if (!envs.has(i)) envs.set(i, envFor(lights[i], isPlace(i), weather.rain ? 1 : 0));
+        return envs.get(i)!.texture;
+    };
+    /** Works out every stop's light again, after the sky was changed or the clock moved on. */
+    const relight = () => {
+        const when = new Date();
+        STOPS.forEach((s, i) => { lights[i + 1] = lightFor(s.light, { ...weather, festival: weather.festival && s.id === 'temple' }, when); });
+        envs.forEach((e) => e.dispose());
+        envs.clear();
+    };
+    relight();
+    const rain = createRain(lite ? 3000 : 8000);
+    scene.add(rain.mesh);
 
     /* ---------- camera ---------- */
     const FAR_LON = (i: number) => (i ? lonAt(STOPS.length - 1) - 34 : 22);
@@ -203,8 +228,10 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     });
 
     const go = (to: number, instant = false) => {
+        if (hall && to === stop) { leave(); return; }
         if (to < 0 || to > LAST || (to === stop && !trip && !poi)) return;
         if (to === stop && !trip) { poi = null; goal = { ...homeView(to), target: [...homeView(to).target] }; return; }
+        hall = null;
         const from = stop, a: Pose = { pos: camera.position.clone(), at: lastPose.at.clone(), up: lastPose.up.clone() };
         if (isPlace(to)) ensure(to - 1);
         const ride = isPlace(from) && isPlace(to) && Math.abs(to - from) === 1;
@@ -222,28 +249,52 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
 
     let lastPose: Pose = poseOf(0, now);
 
+    /* ---------- inside the office ---------- */
+    let office: Office | null = null;
+    /** Set while the visitor is indoors. */
+    let hall: { goal: View; now: View; thing: string | null } | null = null;
+    const roomCam = new THREE.PerspectiveCamera(50, 1, 0.03, 60);
+    const tall = () => canvas.clientWidth < canvas.clientHeight;
+    const copyView = (q: View): View => ({ ...q, target: [...q.target] });
+    const enter = () => {
+        if (trip || !isPlace(stop) || STOPS[stop - 1].id !== 'neurealm') return;
+        office ??= buildOffice(renderer, lite);
+        const view = office.home(tall());
+        hall = { goal: copyView(view), now: { ...copyView(view), dist: view.dist * 1.12 }, thing: null };
+        renderer.shadowMap.needsUpdate = true;
+        idle = 0;
+    };
+    const leave = () => { hall = null; shadowKey = ''; };
+
     /* ---------- input ---------- */
     const pointers = new Map<number, { x: number; y: number }>();
-    let pinch = 0;
+    let pinch = 0, press = { x: 0, y: 0, moved: 0 };
     const limits = () => (isPlace(stop) ? { lo: 2, hi: 82 } : { lo: -35, hi: 60 });
-    const down = (e: PointerEvent) => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = 0; idle = 0; };
+    const down = (e: PointerEvent) => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = 0; idle = 0; press = { x: e.clientX, y: e.clientY, moved: 0 }; };
     const move = (e: PointerEvent) => {
         const p = pointers.get(e.pointerId);
+        if (!p && hall && office && e.pointerType === 'mouse') canvas.style.cursor = office.touch(roomCam, ...ndc(e)) ? 'pointer' : '';
         if (!p || trip) { if (p) { p.x = e.clientX; p.y = e.clientY; } return; }
         const dx = e.clientX - p.x, dy = e.clientY - p.y;
-        p.x = e.clientX; p.y = e.clientY; idle = 0;
+        p.x = e.clientX; p.y = e.clientY; idle = 0; press.moved = Math.max(press.moved, Math.hypot(p.x - press.x, p.y - press.y), pointers.size > 1 ? 99 : 0);
         if (pointers.size === 2) {
             const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
             if (pinch) zoom(pinch / d);
             pinch = d;
             return;
         }
+        if (hall && office) { office.turn(hall.goal, dx * 0.16, dy * 0.11, hall.thing); return; }
         const k = isPlace(stop) ? 0.26 : 0.2;
         goal.az += isPlace(stop) ? dx * k : -dx * k;
         goal.el = THREE.MathUtils.clamp(goal.el + dy * k * 0.7, limits().lo, limits().hi);
     };
-    const lift = (e: PointerEvent) => { pointers.delete(e.pointerId); pinch = 0; };
+    const ndc = (e: PointerEvent): [number, number] => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2]; };
+    const lift = (e: PointerEvent) => {
+        if (e.type === 'pointerup' && pointers.size === 1 && press.moved < 7 && hall && office) { const id = office.touch(roomCam, ...ndc(e)); if (id) hooks.onTouch(id); }
+        pointers.delete(e.pointerId); pinch = 0;
+    };
     const zoom = (f: number) => {
+        if (hall && office) { office.zoom(hall.goal, f, hall.thing); return; }
         const far = isPlace(stop) ? STOPS[stop - 1].view.dist * 1.35 : 1.35, near = isPlace(stop) ? 24 : 0.62;
         goal.dist = THREE.MathUtils.clamp(goal.dist * f, near, far); idle = 0;
     };
@@ -256,7 +307,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
 
     /* ---------- frame ---------- */
     const markers = new Set<Marker>();
-    const cur = { sunDir: new THREE.Vector3(0.5, 0.6, 0.6), sunColor: new THREE.Color(), sky: new THREE.Color(), horizon: new THREE.Color(), ground: new THREE.Color(), power: 3, hemi: 1, exposure: 1, night: 0, space: 1 };
+    const cur = { sunDir: new THREE.Vector3(0.5, 0.6, 0.6), sunColor: new THREE.Color(), sky: new THREE.Color(), horizon: new THREE.Color(), ground: new THREE.Color(), power: 3, hemi: 1, exposure: 1, night: 0, space: 1, wet: 0 };
     const sunDirOf = (i: number, from?: THREE.Vector3) => {
         const l = lights[i], d = bearing(l.sun[0], l.sun[1]);
         if (isPlace(i)) return d.applyQuaternion(places[i - 1].inv).normalize();
@@ -285,10 +336,48 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
+    const upright = new THREE.Matrix4(), east = new THREE.Vector3(), south = new THREE.Vector3(), stand = new THREE.Quaternion();
+    /** Moves the markers over what they point at; `spot` gives the place, or null to hide one. */
+    const mark = (cam: THREE.Camera, spot: (m: Marker) => THREE.Vector3 | null) => {
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        for (const m of markers) {
+            const q = spot(m)?.project(cam), show = !!q && q.z < 1 && Math.abs(q.x) < 0.97 && Math.abs(q.y) < 0.95;
+            m.el.style.opacity = show ? '1' : '0';
+            m.el.style.visibility = show ? 'visible' : 'hidden';
+            if (show) m.el.style.transform = `translate(${((q.x + 1) / 2) * w}px, ${((1 - q.y) / 2) * h}px)`;
+        }
+    };
     const v = new THREE.Vector3(), turn = new THREE.Quaternion(), turned = new THREE.Euler();
+    /** One frame inside the office. */
+    const indoors = (at: NonNullable<typeof hall>, room: Office, dt: number) => {
+        const w = canvas.clientWidth, h = canvas.clientHeight, k = calm.matches ? 1 : 1 - Math.exp(-dt * 3.4), ik = calm.matches ? 1 : 1 - Math.exp(-dt * 4);
+        at.now.az += (at.goal.az - at.now.az) * k; at.now.el += (at.goal.el - at.now.el) * k; at.now.dist += (at.goal.dist - at.now.dist) * k;
+        for (let i = 0; i < 3; i++) at.now.target[i] += (at.goal.target[i] - at.now.target[i]) * k;
+        insetNow.x += (inset.x - insetNow.x) * ik; insetNow.y += (inset.y - insetNow.y) * ik;
+        applyLight(stop, 1 - Math.exp(-dt * 2));
+        shared.uNight.value = cur.night;
+        roomCam.aspect = w / h; roomCam.fov = tall() ? 62 : 50;
+        room.stand(roomCam, bearing(at.now.az, at.now.el, v), at.now);
+        roomCam.setViewOffset(w, h, insetNow.x / 2, insetNow.y / 2, w, h);
+        roomCam.updateMatrixWorld();
+        room.light(cur);
+        renderer.toneMappingExposure = 1;
+        if (post && shading) drawn = post.render(room.scene, roomCam, 0.35, 0.9);
+        else { renderer.render(room.scene, roomCam); drawn = renderer.info.render; }
+        mark(roomCam, (m) => (m.kind === 'thing' ? room.spot(m.poi!, v) : null));
+    };
+    let sinceSky = 0;
     let arrived = -1, quiet = 0, drawn: { triangles: number; calls: number } = renderer.info.render;
     const frame = (dt: number, time: number) => {
         shared.uTime.value = calm.matches ? 0 : time;
+        sinceSky += dt;
+        if (sinceSky > 300) { sinceSky = 0; if (weather.time === 'live') relight(); }
+        const settle = calm.matches ? 1 : 1 - Math.exp(-dt * 1.6);
+        cur.wet += ((weather.rain ? 1 : 0) - cur.wet) * settle;
+        const lit = weather.festival ? 1 : 0, now0 = shared.uFestival.value;
+        shared.uFestival.value = calm.matches ? lit : lit > now0 ? Math.min(1, now0 + dt / 6) : Math.max(0, now0 - dt / 1.5);
+        shared.uWet.value = cur.wet;
+        if (hall && office) { indoors(hall, office, dt); return; }
         // Where are we?
         let pose: Pose;
         if (trip) {
@@ -332,21 +421,26 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         hemi.position.copy(pose.up);
         renderer.toneMappingExposure = cur.exposure;
         shared.uNight.value = cur.night;
-        skyU.zenith.value.copy(cur.sky); skyU.horizon.value.copy(cur.horizon); skyU.sunCol.value.copy(cur.sunColor); skyU.sunDir.value.copy(cur.sunDir);
+        skyU.zenith.value.copy(cur.sky); skyU.horizon.value.copy(cur.horizon); skyU.sunCol.value.copy(cur.sunColor).multiplyScalar(1 - 0.72 * cur.night * (1 - cur.space)); skyU.rain.value = cur.wet; skyU.sunDir.value.copy(cur.sunDir);
         skyU.up.value.copy(camera.position).normalize();
         // On so small a world the horizon sits well below eye level.
         const over = R / Math.max(R, camera.position.length());
         skyU.dip.value = Math.sqrt(1 - over * over);
         const high = clamp01((alt - 45) / 150);
-        skyU.space.value = Math.max(cur.space * clamp01((alt - 20) / 80), high); skyU.stars.value = Math.max(high, cur.night * 0.9);
+        skyU.space.value = Math.max(cur.space * clamp01((alt - 20) / 80), high); skyU.stars.value = Math.max(high, cur.night * 0.9 * (1 - cur.wet));
         (halo.material as THREE.ShaderMaterial).uniforms.k.value = high; halo.visible = high > 0.01;
         const fog = scene.fog as THREE.FogExp2;
-        fog.color.copy(cur.horizon).lerp(cur.sky, 0.25); fog.density = 0.0036 * (1 - clamp01(alt / 110));
-        scene.environment = envs[stop]; scene.environmentIntensity = 0.55;
+        fog.color.copy(cur.horizon).lerp(cur.sky, 0.25); fog.density = (0.0036 + 0.006 * cur.wet) * (1 - clamp01(alt / 110));
+        scene.environment = envOf(stop); scene.environmentIntensity = 0.55;
         // Places stand at an angle on the globe, so their sky has to turn with them.
         if (isPlace(stop)) { turned.setFromQuaternion(turn.copy(places[stop - 1].inv).invert()); scene.environmentRotation.set(-turned.x, -turned.y, -turned.z); } else scene.environmentRotation.set(0, 0, 0);
         planet.clouds.mat.opacity = 0.94 * clamp01((alt - 34) / 40); planet.clouds.mesh.visible = alt > 34;
         if (!calm.matches) planet.clouds.mesh.rotation.y = time * 0.004;
+
+        south.crossVectors(east.set(0, 1, 0).cross(v.copy(camera.position).normalize()).normalize(), v);
+        rain.update(camera, stand.setFromRotationMatrix(upright.makeBasis(east, v, south)), Math.min(dt, 0.05), calm.matches ? 0 : cur.wet * (1 - clamp01((alt - 30) / 30)), cur.horizon);
+        shared.uPixels.value = (renderer.domElement.height / 2) * camera.projectionMatrix.elements[5];
+        if (deepam) deepam.visible = shared.uFestival.value > 0.84;
 
         // Shadows follow the subject and refresh only when something moved.
         const centre = focus ? pose.at : v.set(0, 0, 0);
@@ -373,28 +467,17 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
             const here = i === stop - 1, near = d < 62 || (here && d < 110);
             p.root.visible = near || (alt > 60 && facing) || (here && facing);
             p.built.detail.visible = near;
+            if (p.built.festival) p.built.festival.visible = shared.uFestival.value > 0;
             if (near && !calm.matches) p.built.tick?.(Math.min(dt, 0.05), time);
         });
 
-        for (const m of markers) {
-            const el = m.el;
-            let show = !trip;
-            if (m.kind === 'stop') {
-                show = show && !isPlace(stop);
-                const q = places[m.stop - 1].m;
-                v.set(0, 10 / STOPS[m.stop - 1].scale, 0).applyMatrix4(q);
-                show = show && v.dot(camera.position) > R * R * 1.12;
-            } else {
-                show = show && stop === m.stop;
-                const target = STOPS[m.stop - 1].pois.find((p) => p.id === m.poi)!.view.target;
-                v.set(...target).applyMatrix4(places[m.stop - 1].m);
-            }
-            v.project(camera);
-            show = show && v.z < 1 && Math.abs(v.x) < 0.97 && Math.abs(v.y) < 0.95;
-            el.style.opacity = show ? '1' : '0';
-            el.style.visibility = show ? 'visible' : 'hidden';
-            if (show) el.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
-        }
+        mark(camera, (m) => {
+            if (trip || m.kind === 'thing') return null;
+            const p = places[m.stop - 1];
+            if (m.kind === 'poi') return stop === m.stop ? v.set(...STOPS[m.stop - 1].pois.find((q) => q.id === m.poi)!.view.target).applyMatrix4(p.m) : null;
+            v.set(0, 10 / STOPS[m.stop - 1].scale, 0).applyMatrix4(p.m);
+            return !isPlace(stop) && v.dot(camera.position) > R * R * 1.12 ? v : null;
+        });
 
         sky.position.copy(camera.position);
         const near = clamp01(1 - (alt - 60) / 60);
@@ -428,7 +511,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         }
         frame(dt, clock);
     };
-    const visibility = () => { if (document.hidden) { running = false; cancelAnimationFrame(raf); } else if (!running) { running = true; last = performance.now(); raf = requestAnimationFrame(loop); } };
+    const visibility = () => { if (document.hidden) { running = false; cancelAnimationFrame(raf); } else if (!running) { running = true; sinceSky = Infinity; last = performance.now(); raf = requestAnimationFrame(loop); } };
     document.addEventListener('visibilitychange', visibility);
 
     hooks.onProgress(total, total);
@@ -440,6 +523,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         go,
         look(id: string | null) {
             if (!isPlace(stop) || trip) return;
+            if (hall && office) { hall.thing = id; hall.goal = copyView(id ? office.view(id, tall()) : office.home(tall())); return; }
             poi = id;
             const p = id && STOPS[stop - 1].pois.find((q) => q.id === id);
             const target = p ? p.view : homeView(stop);
@@ -448,6 +532,8 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
             goal = { target: [...target.target], dist: target.dist, el: target.el, az: goal.az + turn };
             idle = 0;
         },
+        enter, leave,
+        setSky(s: Sky) { Object.assign(weather, s); relight(); },
         hurry() { if (trip) trip.speed = 5; },
         setInset(x: number, y: number) { inset = { x, y }; },
         addMarker(m: Marker) { markers.add(m); return () => { markers.delete(m); }; },
@@ -465,6 +551,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
             canvas.removeEventListener('wheel', wheel);
             scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); });
             envs.forEach((e) => e.dispose());
+            office?.dispose(); pmrem.dispose();
             post?.dispose();
             renderer.dispose();
         },

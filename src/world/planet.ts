@@ -3,6 +3,7 @@ import hillData from './data/arunachala.json';
 import { STOPS, lonAt, sideOf } from './stops';
 import { Geo, Inst, M, NOISE, UNIT_BOX, UNIT_CYL, V3, palmTemplate, rng, shared, span, surface, treeTemplate, water } from './kit';
 import { coachTemplate } from './places/central';
+import { flame } from './lamps';
 
 export const R = 120;
 /** Height of the flat table each place stands on. */
@@ -232,6 +233,13 @@ function buildHill(lite: boolean) {
     const mesh = new THREE.Mesh(g, surface('earth'));
     mesh.castShadow = mesh.receiveShadow = true;
     const out = new THREE.Group();
+    // The Maha Deepam burns on the highest point during the festival.
+    let top = 0;
+    for (let j = 3; j < pos.length; j += 3) if (Math.hypot(pos[j], pos[j + 1], pos[j + 2]) > Math.hypot(pos[top], pos[top + 1], pos[top + 2])) top = j;
+    const deepam = flame();
+    deepam.position.set(pos[top], pos[top + 1], pos[top + 2]).multiplyScalar(1.002); deepam.scale.setScalar(14);
+    deepam.name = 'deepam';
+    out.add(deepam);
     const bush = new Inst(treeTemplate(6, false), surface('leaf'), false), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     for (const s of lite ? spots.filter((_, j) => j % 2) : spots) bush.push(new THREE.Matrix4().compose(s.p, q.setFromUnitVectors(up, s.p.clone().normalize()), new THREE.Vector3(s.s, s.s, s.s)), '#c3d3a2');
     out.add(mesh, bush.build());

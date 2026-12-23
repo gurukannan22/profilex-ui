@@ -17,6 +17,12 @@ export type ColorLike = THREE.ColorRepresentation;
 export const shared = {
     uNight: { value: 0 },
     uTime: { value: 0 },
+    /** Rain on the ground and roofs, 0 to 1. */
+    uWet: { value: 0 },
+    /** Festival lights at the temple, 0 to 1. */
+    uFestival: { value: 0 },
+    /** Pixels covered by one unit at a distance of one unit, for sizing points of light. */
+    uPixels: { value: 1000 },
 };
 
 /** Leaf atlas (a leafy clump, a palm frond, an opaque corner) and packed ground grain. */
@@ -64,7 +70,7 @@ const SURFACE_GLSL: Record<Surface, string> = {
     metal: `diffuseColor.rgb *= .94 + .1*vnoise(vP*vec3(.2,2.,.2));`,
     // Rooms behind the panes: a ceiling with lights, a back wall, and blinds drawn to different heights.
     glass: `
-        #ifdef USE_INSTANCING
+        if (vSingle > .5) {
         winSeed = h13(floor(vec3(vCell.x*3.1, vCell.y*2.3, vCell.z*2.7)));
         if (abs(vFace.z) > .5) {
             vec3 e = normalize(-vEye); e.z = -max(abs(e.z), .08);
@@ -79,7 +85,7 @@ const SURFACE_GLSL: Record<Surface, string> = {
             // Coated glass mirrors the sky in a paler shade of its own colour.
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5,.6,.66), .45);
         }
-        #endif`,
+        }`,
     // Rows of overlapping country tiles, laid down the slope.
     clay: `
         float lie = max(.2, sqrt(max(0.,1.-vNo.y*vNo.y)));
@@ -154,9 +160,16 @@ const SURFACE_GLSL: Record<Surface, string> = {
         diffuseColor.rgb *= 1.+.18*slab*fade;`,
 };
 
+/** Warm light on walls after dark, strongest near the ground. */
+const lampLight = (power: string, fade: number) => `totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.66,.36)*uNight*(${power})*exp(-max(vP.y,0.)*${fade})*(1.-.7*abs(vNo.y));`;
+
 const EMISSIVE_GLSL: Partial<Record<Surface, string>> = {
+    plain: lampLight('.2', 0.07),
+    brick: lampLight('.42', 0.035),
+    stone: lampLight('.3+.25*uFestival', 0.025),
+    stucco: lampLight('.3+.12*uFestival', 0.012),
     city: `totalEmissiveRadiance += winMask*uNight*step(.45,winSeed)*mix(vec3(1.,.62,.28),vec3(.75,.88,1.),step(.86,winSeed))*(.5+winSeed);`,
-    glass: `totalEmissiveRadiance += winMask*roomC*(vec3(.2,.21,.21) + uNight*vec3(1.,.66,.32)*step(.4,winSeed)) + (1.-winMask)*uNight*vec3(1.,.66,.32)*.55*step(.35,h13(floor(vP*.4)));`,
+    glass: `totalEmissiveRadiance += winMask*roomC*(vec3(.2,.21,.21) + uNight*mix(vec3(.85,.43,.15),vec3(.6,.54,.42),fract(winSeed*5.1))*(.35+.65*fract(winSeed*11.7))*step(.4,winSeed)) + (1.-winMask)*uNight*vec3(1.,.58,.24)*(.06+.14*vnoise(vP*.3));`,
     leaf: `if (vMapUv.x < .93 || vMapUv.y > .12) totalEmissiveRadiance += diffuseColor.rgb*.07;`,
 };
 
@@ -182,6 +195,8 @@ const BUMP = `{
 /** No two panes sit quite in line, so each catches a slightly different bit of sky. */
 const GLASS_NORMAL = `normal = normalize(normal + .035*(vec3(h13(vec3(winSeed,1.,2.)), h13(vec3(winSeed,3.,4.)), h13(vec3(winSeed,5.,6.)))-.5) + .012*(vnoise(vP*1.3)-.5));`;
 
+/** Surfaces that darken and shine in the rain. */
+const WETS: Surface[] = ['plain', 'far', 'brick', 'stone', 'stucco', 'city', 'earth', 'roofing', 'clay'];
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 
 /** Standard material with per-pixel surface detail, so walls hold up close. */
@@ -200,17 +215,20 @@ export function surface(kind: Surface, opts: THREE.MeshStandardMaterialParameter
     mat.onBeforeCompile = (shader) => {
         shader.uniforms.uNight = shared.uNight;
         shader.uniforms.uTime = shared.uTime;
+        shader.uniforms.uWet = shared.uWet;
+        shader.uniforms.uFestival = shared.uFestival;
         shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', `#include <common>\nvarying vec3 vP; varying vec3 vNo; varying vec3 vL; uniform float uTime;${glass ? 'varying vec3 vEye, vSize, vFace, vCell;' : ''}`)
+            .replace('#include <common>', `#include <common>\nvarying vec3 vP; varying vec3 vNo; varying vec3 vL; uniform float uTime;${glass ? 'varying vec3 vEye, vSize, vFace, vCell; varying float vSingle;' : ''}`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 ${MOTION_GLSL[kind] ?? ''}
                 vec4 qP = vec4(transformed,1.); vec3 qN = objectNormal;
+                ${glass ? 'vSingle = 0.; vEye = vSize = vFace = vCell = vec3(0.);' : ''}
                 #ifdef USE_INSTANCING
                   qP = instanceMatrix*qP; qN = mat3(instanceMatrix)*qN;
                   ${glass ? `mat3 gm = mat3(instanceMatrix);
                   vSize = vec3(length(gm[0]), length(gm[1]), length(gm[2]));
                   vEye = ((inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz - qP.xyz)*mat3(gm[0]/vSize.x, gm[1]/vSize.y, gm[2]/vSize.z);
-                  vFace = normal; vCell = instanceMatrix[3].xyz;` : ''}
+                  vFace = normal; vCell = instanceMatrix[3].xyz; vSingle = 1.;` : ''}
                 #endif
                 vP = qP.xyz; vL = position; vNo = normalize(qN);`);
         // Cars, clothes and the like: only the white parts of a template take the instance colour.
@@ -221,8 +239,9 @@ export function surface(kind: Surface, opts: THREE.MeshStandardMaterialParameter
                   vColor = color;
                 #endif`);
         shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', `#include <common>\nvarying vec3 vP; varying vec3 vNo; varying vec3 vL; uniform float uNight;${glass ? 'varying vec3 vEye, vSize, vFace, vCell;' : ''}\n${NOISE}`)
-            .replace('#include <color_fragment>', `#include <color_fragment>\nfloat winMask=0.,winSeed=0.,bumpH=0.; vec3 roomC=vec3(0.);\n{${SURFACE_GLSL[kind]}\n}`)
+            .replace('#include <common>', `#include <common>\nvarying vec3 vP; varying vec3 vNo; varying vec3 vL; uniform float uNight, uWet, uFestival;${glass ? 'varying vec3 vEye, vSize, vFace, vCell; varying float vSingle;' : ''}\n${NOISE}`)
+            .replace('#include <color_fragment>', `#include <color_fragment>\nfloat winMask=0.,winSeed=0.,bumpH=0.; vec3 roomC=vec3(0.);\n{${SURFACE_GLSL[kind]}\n}${WETS.includes(kind) ? `\ndiffuseColor.rgb *= 1.-uWet*(.12+.24*smoothstep(.4,.9,vNo.y));` : ''}`)
+            .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${WETS.includes(kind) ? 'roughnessFactor = mix(roughnessFactor, .28, uWet*smoothstep(.6,.95,vNo.y));' : ''}`)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${kind === 'leaf' ? 'normal = normalize(vNormal);' : glass ? GLASS_NORMAL : BUMP}`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${EMISSIVE_GLSL[kind] ?? ''}`);
     };
@@ -589,8 +608,10 @@ export type Feature = { k: string; id: number; p: V2[]; h?: string; l?: number; 
 function grained(mat: THREE.MeshStandardMaterial, radius: number) {
     mat.onBeforeCompile = (sh) => {
         sh.uniforms.grain = { value: textures.ground };
+        sh.uniforms.uWet = shared.uWet;
+        sh.uniforms.uNight = shared.uNight;
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', `#include <common>\nuniform sampler2D grain; float gH = 0.;\n${NOISE}`)
+            .replace('#include <common>', `#include <common>\nuniform sampler2D grain; uniform float uWet, uNight; float gH = 0., puddle = 0.;\n${NOISE}`)
             .replace('#include <map_fragment>', `#include <map_fragment>
                 { vec2 m = (vMapUv-.5)*${(radius * 2).toFixed(1)}; vec3 c = diffuseColor.rgb;
                   float hi = max(c.r,max(c.g,c.b)), lo = min(c.r,min(c.g,c.b)), sat = (hi-lo)/max(hi,1e-3);
@@ -600,19 +621,41 @@ function grained(mat: THREE.MeshStandardMaterial, radius: number) {
                   float patches = vnoise(vec3(m*.09,1.))*.6 + vnoise(vec3(m*.43,4.))*.4;
                   diffuseColor.rgb *= 1. + g*mix(1.1,.5,tar);
                   diffuseColor.rgb *= mix(vec3(.78+.4*patches), mix(vec3(1.18,1.02,.72), vec3(.8,.92,.82), smoothstep(.3,.65,patches)), green*.7);
-                  gH = g*mix(.05,.012,tar); }`)
+                  puddle = uWet*smoothstep(.5,.62,vnoise(vec3(m*.16,8.))*.6+vnoise(vec3(m*.5,2.))*.4+.05*tar);
+                  diffuseColor.rgb *= 1.-.38*uWet-.2*puddle;
+                  gH = g*mix(.05,.012,tar)*(1.-puddle); }`)
+            .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, .5, uWet), .06, puddle);')
+            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb*uNight*2.2;')
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                 { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec2 mx = dFdx(vMapUv)*${(radius * 2).toFixed(1)};
                   float k = length(px)/max(length(mx), 1e-6)*clamp(1.-length(mx)*4., 0., 1.);
                   vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
                   normal = normalize(abs(det)*normal - sign(det)*(dFdx(gH)*k*r1 + dFdy(gH)*k*r2)); }`);
     };
-    mat.customProgramCacheKey = () => 'ground' + radius;
+    mat.customProgramCacheKey = () => 'ground' + radius + !!mat.emissiveMap;
     return mat;
 }
 
+/** Pools of light on the ground under street lamps, seen only after dark. */
+function lampPools(radius: number, lamps: V2[]) {
+    const cv = document.createElement('canvas'), n = 512;
+    cv.width = cv.height = n;
+    const c = cv.getContext('2d')!;
+    c.fillStyle = '#000'; c.fillRect(0, 0, n, n);
+    c.translate(n / 2, n / 2); c.scale(n / 2 / radius, n / 2 / radius);
+    c.globalCompositeOperation = 'lighter';
+    for (const [x, z] of lamps) {
+        const g = c.createRadialGradient(x, z, 0, x, z, 13);
+        g.addColorStop(0, 'rgba(255,255,255,.8)'); g.addColorStop(0.35, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = g; c.fillRect(x - 13, z - 13, 26, 26);
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+}
+
 /** Paints a place's ground (streets, water, lawns) from map data. */
-export function groundDisc(radius: number, size: number, base: string, paint: (c: CanvasRenderingContext2D, line: (p: V2[], close?: boolean) => void) => void) {
+export function groundDisc(radius: number, size: number, base: string, paint: (c: CanvasRenderingContext2D, line: (p: V2[], close?: boolean) => void) => void, lamps: V2[] = []) {
     const cv = document.createElement('canvas');
     cv.width = cv.height = size;
     const c = cv.getContext('2d')!;
@@ -643,9 +686,10 @@ export function groundDisc(radius: number, size: number, base: string, paint: (c
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
+    const pools = lamps.length ? lampPools(radius, lamps) : null;
     const mesh = new THREE.Mesh(
         new THREE.CircleGeometry(radius, 72).rotateX(-Math.PI / 2),
-        grained(new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 }), radius));
+        grained(new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4, ...(pools && { emissiveMap: pools, emissive: '#ffb566' }) }), radius));
     mesh.receiveShadow = true;
     mesh.position.y = 0.05;
     mesh.renderOrder = 1;
@@ -713,4 +757,6 @@ export type Place = {
     /** Drawn only when the camera is near. */
     detail: THREE.Group;
     tick?: (dt: number, time: number) => void;
+    /** Lights that only show during the festival. */
+    festival?: THREE.Object3D;
 };

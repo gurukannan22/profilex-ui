@@ -1,4 +1,4 @@
-/** Line icons for the stops, in journey order: start, twelve places, contact. */
+/** Line icons for the stops, in journey order: start, twelve places, contact, and the small tools at the top. */
 const PATHS: Record<string, string> = {
     start: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3.5 9.5c5 2.6 12 2.6 17 0M3.5 14.5c5 2.6 12 2.6 17 0',
     jipmer: 'M4 21V6.5L12 3l8 3.5V21M9.5 21v-4.5h5V21M12 7.5v5M9.5 10h5',
@@ -13,6 +13,11 @@ const PATHS: Record<string, string> = {
     galent: 'M6 21V3.5h12V21M4 21h16M9.5 7h1M13.5 7h1M9.5 11h1M13.5 11h1M9.5 15h1M13.5 15h1M10.5 21v-2.5h3V21',
     neurealm: 'M3 21h18M5 21V8l6-3v16M11 21V10h8v11M14 13.5h2M14 17h2M8 10v.01M8 13.5v.01M8 17v.01',
     siruseri: 'M3 20h18M5 20c0-8 3-13 7-16 4 3 7 8 7 16M9 20c0-6 1-10 3-13 2 3 3 7 3 13M6 13h12',
+    sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400',
+    moon: 'M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500',
+    rain: 'M7 15.500a4 4 0 0 1-.500-8A5.500 5.500 0 0 1 17 8a3.800 3.800 0 0 1 .500 7.500zM8 18.500l-1 2.500M12.500 18.500l-1 2.500M17 18.500l-1 2.500',
+    sound: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11',
+    mute: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5',
     contact: 'M3.5 6h17v12.5h-17zM3.5 7l8.5 6.5L20.5 7',
 };
 export function StopIcon({ id }: { id: string }) {

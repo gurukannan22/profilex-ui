@@ -11,6 +11,11 @@ const en = {
     hint: 'Drag to look around, scroll or pinch to zoom.',
     noWebgl: 'This browser could not start the 3D view. The quick version has everything on one page.',
     hide: 'Hide details', show: 'Show details',
+    sky: 'Time and weather', time: 'Time of day', times: { live: 'Live', day: 'Day', evening: 'Evening', night: 'Night' }, clock: 'It is {t} in Tamil Nadu.', monsoon: 'Monsoon rain',
+    sound: 'Sound', soundOff: 'Turn sound off', soundOn: 'Turn sound on', saysNext: 'Your attention please. The next station is {n}.', saysHere: 'Welcome to {n}.',
+    festival: 'Light the temple for Karthigai Deepam', festivalOff: 'Put the lamps out', festivalLine: 'Karthigai Deepam falls in November or December. At 6 in the evening the Maha Deepam is lit on top of Arunachala, and the town fills with lamps.',
+    enter: 'Step inside the office', exit: 'Step back outside', inside: 'Inside the office', insideTitle: 'What Guru worked on here', insideLine: 'Tap an object in the room, or pick one below.', insideNote: 'The room is imagined. The work is real.',
+    things: { laptop: ['Laptop', 'UPI microservices'], phone: ['Phone', 'Payments in the ABCD app'], dashboard: ['Big screen', 'Running it in production'], board: ['Whiteboard', 'First project here, on contract'], awards: ['Award cabinet', 'Awards'] } as Record<string, [name: string, title: string]>,
     stops: ['Start', 'Born', 'Native village', 'First school', 'Middle school', 'High school', 'Higher secondary', 'College', 'Certificates', 'About', 'First job', 'Neurealm', 'TCS', 'Contact'],
     story: {
         jipmer: ['22 September 2000', 'Born at JIPMER', 'Guru was born here, at JIPMER hospital in Puducherry.'],
@@ -46,6 +51,11 @@ const ta: Copy = {
     hint: 'சுற்றிப் பார்க்க இழுக்கவும், பெரிதாக்க உருட்டவும்.',
     noWebgl: 'இந்த உலாவியில் 3D காட்சி இயங்கவில்லை. சுருக்கப் பக்கத்தில் எல்லாம் உள்ளது.',
     hide: 'விவரங்களை மறை', show: 'விவரங்களைக் காட்டு',
+    sky: 'நேரமும் வானிலையும்', time: 'நேரம்', times: { live: 'இப்போது', day: 'பகல்', evening: 'மாலை', night: 'இரவு' }, clock: 'தமிழ்நாட்டில் இப்போது {t}.', monsoon: 'பருவமழை',
+    sound: 'ஒலி', soundOff: 'ஒலியை நிறுத்து', soundOn: 'ஒலியை இயக்கு', saysNext: 'பயணிகள் கவனத்திற்கு. அடுத்த நிலையம் {n}.', saysHere: '{n} நிலையத்திற்கு வரவேற்கிறோம்.',
+    festival: 'கார்த்திகை தீபம் ஏற்றுங்கள்', festivalOff: 'விளக்குகளை அணை', festivalLine: 'கார்த்திகை தீபம் நவம்பர் அல்லது டிசம்பரில் வரும். மாலை 6 மணிக்கு அருணாசல மலை உச்சியில் மகா தீபம் ஏற்றப்படும். ஊர் முழுவதும் விளக்குகள் ஒளிரும்.',
+    enter: 'அலுவலகத்தின் உள்ளே செல்லுங்கள்', exit: 'வெளியே வாருங்கள்', inside: 'அலுவலகத்தின் உள்ளே', insideTitle: 'குரு இங்கே செய்த பணிகள்', insideLine: 'அறையில் உள்ள பொருளைத் தொடுங்கள், அல்லது கீழே ஒன்றைத் தேர்ந்தெடுங்கள்.', insideNote: 'இந்த அறை கற்பனை. பணிகள் உண்மை.',
+    things: { laptop: ['மடிக்கணினி', 'UPI மைக்ரோசர்வீஸ்கள்'], phone: ['கைபேசி', 'ABCD செயலியில் பணப்பரிமாற்றம்'], dashboard: ['பெரிய திரை', 'நேரடிப் பயன்பாட்டில் இயக்குதல்'], board: ['வெள்ளைப் பலகை', 'ஒப்பந்தத்தில் செய்த முதல் பணி'], awards: ['விருது அலமாரி', 'விருதுகள்'] },
     stops: ['தொடக்கம்', 'பிறப்பு', 'சொந்த ஊர்', 'முதல் பள்ளி', 'நடுநிலைப் பள்ளி', 'உயர்நிலைப் பள்ளி', 'மேல்நிலைப் பள்ளி', 'கல்லூரி', 'சான்றிதழ்கள்', 'என்னை பற்றி', 'முதல் வேலை', 'Neurealm', 'TCS', 'தொடர்பு'],
     story: {
         jipmer: ['22 செப்டம்பர் 2000', 'ஜிப்மரில் பிறப்பு', 'குரு பிறந்த இடம், புதுச்சேரி ஜிப்மர் மருத்துவமனை.'],

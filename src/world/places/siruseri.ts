@@ -228,10 +228,10 @@ export function buildSiruseri(lite: boolean): Place {
         for (const f of data) if (f.k === 'h' && !['footway', 'path', 'steps', 'pedestrian'].includes(f.h ?? '')) { line(f.p); c.strokeStyle = '#5b5d60'; c.lineWidth = 8; c.stroke(); line(f.p); c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 0.3; c.setLineDash([3, 5]); c.stroke(); c.setLineDash([]); }
         c.fillStyle = '#b9b7ab'; c.fillRect(-16, -190, 38, 396);
         for (const f of data) if (f.k === 'b' && !f.roof) { line(f.p, true); c.fillStyle = '#a9a89c'; c.fill(); c.strokeStyle = 'rgba(30,40,20,.22)'; c.lineWidth = 6; c.stroke(); }
-    }));
+    }, lamps.map(([x, , z]) => [x, z])));
 
     group.add(clad.build(metal), slab.build(plain), pane.build(glass), shell.build(surface('roofing', { roughness: 0.5, metalness: 0.35 })), tree.build());
     detail.add(tube.build(), fin.build(), palm.build(), shrub.build(), car.build(), person.build());
-    group.add(lights(lamps, '#ffe0a8', 2));
+    group.add(lights(lamps, '#ffe0a8', 1.1));
     return { group, detail };
 }
