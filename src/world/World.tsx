@@ -10,6 +10,9 @@ import { fontVars } from './fonts';
 import { Flap } from './Flap';
 import { StopIcon } from './icons';
 import { dropLenses, lens } from './lens';
+import { Sky, isDark } from './sky';
+import { Sound, createSound } from './sound';
+import { SkyMenu } from './SkyMenu';
 import css from './world.module.css';
 
 const LAST = STOPS.length + 1;
@@ -19,6 +22,9 @@ const LINKS = [
     ['LinkedIn', 'https://www.linkedin.com/in/gurukannan0922/'],
     ['Medium', 'https://gurukannan22.medium.com/'],
 ];
+/** What can be tapped in the office; the ids match office.ts, which loads later with the 3D code. */
+const THINGS = ['laptop', 'phone', 'dashboard', 'board', 'awards'];
+const CALM = '(prefers-reduced-motion: reduce)';
 /** Which jobs belong to which stop. */
 const JOBS: Record<string, string[]> = { galent: ['galent-2022'], neurealm: ['neurealm-2023'], siruseri: ['tcs-2025'] };
 const idOf = (i: number) => (i === 0 ? 'start' : i === LAST ? 'contact' : STOPS[i - 1].id);
@@ -47,6 +53,10 @@ function Job({ e }: { e: { role: string; company: string; duration: string; resp
     );
 }
 
+function Awards({ list }: { list: { id: string; title: string; issuer: string; date: string; description: string }[] }) {
+    return <ul>{list.map((a) => <li key={a.id} className={css.award}><Seal /><strong>{a.title}</strong><span>{a.issuer}</span><small>{a.date}</small><p>{a.description}</p></li>)}</ul>;
+}
+
 export function World() {
     const { language, setLanguage, t } = useLanguage();
     const c = copy[language];
@@ -62,6 +72,14 @@ export function World() {
     const [riding, setRiding] = useState(false);
     const [poi, setPoi] = useState<string | null>(null);
     const [folded, setFolded] = useState(false);
+    const [sky, setSky] = useState<Sky>({ time: 'live', rain: false, festival: false });
+    const [menu, setMenu] = useState(false);
+    const [inside, setInside] = useState(false);
+    const [thing, setThing] = useState<string | null>(null);
+    const [veil, setVeil] = useState(false);
+    const [loud, setLoud] = useState(false);
+    const sound = useRef<Sound | null>(null);
+    const passing = useRef(0);
 
     /** Slides the drop of glass along the dock; at is a stop number and may sit between two. */
     const bead = useCallback((at: number, stretch = 0) => {
@@ -88,6 +106,7 @@ export function World() {
                     },
                     onSlow: dropLenses,
                     onLeave: () => setRiding(true),
+                    onTouch: (id) => { if (!gone) { setThing(id); setFolded(false); world?.look(id); } },
                     onTravel: (from, to, k) => { if (!gone) bead(from + (to - from) * k, Math.sin(k * Math.PI)); },
                 });
                 if (gone) { world.dispose(); return; }
@@ -101,26 +120,65 @@ export function World() {
                 if (!gone) setFailed(true);
             }
         })();
-        return () => { gone = true; engine.current = null; world?.dispose(); };
+        return () => { gone = true; engine.current = null; world?.dispose(); sound.current?.dispose(); sound.current = null; };
     }, [bead]);
 
     const go = useCallback((to: number) => {
         if (!engine.current || to < 0 || to > LAST) return;
-        setStop(to); setPoi(null); setFolded(false);
+        clearTimeout(passing.current);
+        setStop(to); setPoi(null); setFolded(false); setInside(false); setThing(null); setVeil(false);
         engine.current.go(to);
     }, []);
     const look = (id: string | null) => { setPoi(id); engine.current?.look(id); };
+    const touch = useCallback((id: string | null) => { setThing(id); engine.current?.look(id); }, []);
+    const change = (next: Partial<Sky>) => { const s = { ...sky, ...next }; setSky(s); engine.current?.setSky(s); };
+    /** The way through the door: the picture goes dark, the scene changes, and it comes back. */
+    const door = useCallback((into: boolean) => {
+        setVeil(true); setPoi(null); setThing(null);
+        clearTimeout(passing.current);
+        passing.current = window.setTimeout(() => {
+            if (into) engine.current?.enter(); else engine.current?.leave();
+            setInside(into); setFolded(false);
+            passing.current = window.setTimeout(() => setVeil(false), 80);
+        }, matchMedia(CALM).matches ? 0 : 380);
+    }, []);
+
+    const spoken = useCallback((i: number, words: 'saysNext' | 'saysHere') => {
+        const s = STOPS[i - 1];
+        if (s) sound.current?.announce(copy.ta[words].replace('{n}', s.board.ta), copy.en[words].replace('{n}', s.board.en), language);
+    }, [language]);
+    const toggleSound = () => {
+        if (loud) { sound.current?.stop(); setLoud(false); return; }
+        sound.current ??= createSound();
+        sound.current.start(); setLoud(true);
+        if (stop === 0 || stop === LAST) sound.current.horn(); else if (!riding) spoken(stop, 'saysHere');
+    };
+    // The horn and the wheels go with the train; the platform announces each stop.
+    const heard = useRef({ stop: 0, riding: false });
+    useEffect(() => {
+        const was = heard.current;
+        heard.current = { stop, riding };
+        const s = sound.current;
+        if (!loud || !s) return;
+        s.ride(riding);
+        if (riding && (!was.riding || was.stop !== stop)) { s.horn(); const id = setTimeout(() => spoken(stop, 'saysNext'), 2400); return () => clearTimeout(id); }
+        if (!riding && was.riding) spoken(stop, 'saysHere');
+    }, [loud, riding, stop, spoken]);
+    const atTemple = !riding && stop > 0 && STOPS[stop - 1]?.id === 'temple';
+    useEffect(() => { if (loud) sound.current?.temple(!atTemple ? 'off' : sky.festival ? 'festival' : 'few'); }, [loud, atTemple, sky.festival]);
+    useEffect(() => { if (loud) sound.current?.rain(sky.rain); }, [loud, sky.rain]);
+    useEffect(() => { if (loud) sound.current?.indoors(inside); }, [loud, inside]);
 
     useEffect(() => {
         const key = (e: KeyboardEvent) => {
             if (e.altKey || e.ctrlKey || e.metaKey) return;
             if (e.key === 'ArrowRight') go(stop + 1);
             else if (e.key === 'ArrowLeft') go(stop - 1);
-            else if (e.key === 'Escape') { if (riding) engine.current?.hurry(); else if (poi) { setPoi(null); engine.current?.look(null); } }
+            else if (e.key === 'Escape') { if (riding) engine.current?.hurry(); else if (menu) setMenu(false); else if (thing) touch(null); else if (inside) door(false); else if (poi) { setPoi(null); engine.current?.look(null); } }
         };
         addEventListener('keydown', key);
         return () => removeEventListener('keydown', key);
-    }, [go, stop, riding, poi]);
+    }, [go, stop, riding, poi, menu, thing, inside, touch, door]);
 
     // Keep the place clear of whatever the panel covers.
     useEffect(() => {
@@ -135,9 +193,9 @@ export function World() {
         const ro = new ResizeObserver(fit);
         ro.observe(el);
         return () => ro.disconnect();
-    }, [ready, stop, riding, folded]);
+    }, [ready, stop, riding, folded, inside]);
 
-    const markerRef = (kind: 'stop' | 'poi', n: number, id?: string) => (el: HTMLElement | null) => {
+    const markerRef = (kind: 'stop' | 'poi' | 'thing', n: number, id?: string) => (el: HTMLElement | null) => {
         if (!el || !engine.current) return;
         return engine.current.addMarker({ el, kind, stop: n, poi: id });
     };
@@ -203,9 +261,11 @@ export function World() {
     const place = stop > 0 && stop < LAST ? STOPS[stop - 1] : null;
     const [when, title, line] = place ? c.story[place.id] : [];
     const jobs = place ? t.experiences.filter((e) => JOBS[place.id]?.includes(e.id)) : [];
+    const jobOf = (id: string) => t.experiences.find((e) => e.id === id)?.responsibilities ?? [];
     const nameOf = (i: number) => (i === 0 || i === LAST ? c.stops[i] : language === 'ta' ? STOPS[i - 1].board.ta : STOPS[i - 1].board.en);
     const fact = place?.pois.find((p) => p.id === poi);
     const [done, total] = progress;
+    const dark = ready && isDark(sky.time);
 
     return (
         <main ref={root} className={`${css.world} ${fontVars}`} lang={language}>
@@ -213,6 +273,12 @@ export function World() {
 
             <header className={css.top}>
                 {stop > 0 ? <button ref={lens} className={`${css.glass} ${css.home}`} onClick={() => go(0)}>{t.profile.name}</button> : <span />}
+                {ready && (
+                    <div ref={lens} className={`${css.glass} ${css.tools}`} data-low={stop > 0 || undefined}>
+                        <button aria-expanded={menu} aria-label={c.sky} title={c.sky} onClick={() => setMenu(!menu)}><StopIcon id={sky.rain ? 'rain' : dark ? 'moon' : 'sun'} /></button>
+                        <button aria-pressed={loud} aria-label={c.sound} title={loud ? c.soundOff : c.soundOn} onClick={toggleSound}><StopIcon id={loud ? 'sound' : 'mute'} /></button>
+                    </div>
+                )}
                 <nav ref={lens} className={css.glass}>
                     {stop > 0 && <Link href="/classic">{c.quick}</Link>}
                     <button onClick={() => go(LAST)} disabled={!ready}>{c.contact}</button>
@@ -221,6 +287,9 @@ export function World() {
                     </button>
                 </nav>
             </header>
+
+            {ready && menu && <SkyMenu sky={sky} language={language} low={stop > 0} onChange={change} onClose={() => setMenu(false)} />}
+            <div className={css.veil} data-on={veil || undefined} aria-hidden="true" />
 
             {ready && stop > 0 && (
                 <div ref={lens} data-riding={riding || undefined} className={`${css.glass} ${css.departures}`} role="status">
@@ -241,7 +310,13 @@ export function World() {
                     <span className={css.sign}>{language === 'ta' ? s.board.ta : s.board.en}<small>{c.stops[i + 1]}</small></span>
                 </button>
             ))}
-            {ready && !riding && place?.pois.filter((p) => !poi || p.id === poi).map((p, i) => (
+            {ready && inside && !thing && THINGS.map((id, i) => (
+                <button key={id} ref={markerRef('thing', stop, id)} className={css.marker} style={{ '--n': i } as React.CSSProperties}
+                    onClick={() => touch(id)} aria-label={c.things[id][0]}>
+                    <span className={css.dot} /><span className={css.tip}>{c.things[id][0]}</span>
+                </button>
+            ))}
+            {ready && !riding && !inside && place?.pois.filter((p) => !poi || p.id === poi).map((p, i) => (
                 <button key={`${place.id}-${p.id}`} ref={markerRef('poi', stop, p.id)} className={css.marker} style={{ '--n': i } as React.CSSProperties} data-on={poi === p.id || undefined}
                     onClick={() => look(poi === p.id ? null : p.id)} aria-label={p.name}>
                     <span className={css.dot} /><span className={css.tip}>{p.name}</span>
@@ -249,7 +324,7 @@ export function World() {
             ))}
 
             {!riding && (
-                <section ref={setPanel} className={`${css.glass} ${css.panel}`} data-hero={stop === 0 || undefined} data-folded={folded || undefined} key={stop} aria-live="polite">
+                <section ref={setPanel} className={`${css.glass} ${css.panel}`} data-hero={stop === 0 || undefined} data-folded={folded || undefined} key={`${stop}${inside}`} aria-live="polite">
                     {stop === 0 && (
                         <>
                             <Board as="h1" ta="குரு கண்ணன்" hi="गुरु कण्णन" en="Guru Kannan" note={t.profile.role} />
@@ -267,7 +342,29 @@ export function World() {
                         </>
                     )}
 
-                    {place && (
+                    {place && inside && (
+                        <>
+                            <Board {...place.board} note={c.inside} />
+                            <button className={css.fold} aria-expanded={!folded} onClick={() => setFolded(!folded)}>{folded ? c.show : c.hide}</button>
+                            <div className={css.body} hidden={folded} tabIndex={0} role="region" aria-label={c.inside}>
+                                <h3>{thing ? c.things[thing][1] : c.insideTitle}</h3>
+                                {!thing && <p>{c.insideLine}</p>}
+                                {thing && thing !== 'awards' && (
+                                    <div key={thing} className={css.told}>
+                                        {(thing === 'board' ? jobOf('galent-2022') : jobOf('neurealm-2023').slice(['laptop', 'phone', 'dashboard'].indexOf(thing)).slice(0, 1)).map((r) => <p key={r}>{r}</p>)}
+                                    </div>
+                                )}
+                                {thing === 'awards' && <><p>{c.awardsLine}</p><Awards list={t.awards} /></>}
+                                <div className={css.looks} role="group" aria-label={c.look}>
+                                    {THINGS.map((id) => <button key={id} aria-pressed={thing === id} onClick={() => touch(thing === id ? null : id)}>{c.things[id][0]}</button>)}
+                                </div>
+                                <button className={css.secondary} onClick={() => door(false)}>{c.exit}</button>
+                                <p className={css.hint}>{c.insideNote}</p>
+                            </div>
+                        </>
+                    )}
+
+                    {place && !inside && (
                         <>
                             <Board {...place.board} note={place.msl === null ? place.where : `MSL ${place.msl} M`} />
                             <button className={css.fold} aria-expanded={!folded} onClick={() => setFolded(!folded)}>{folded ? c.show : c.hide}</button>
@@ -275,6 +372,13 @@ export function World() {
                                 <p className={css.when}>{when}</p>
                                 <h3>{title}</h3>
                                 <p>{line}</p>
+                                {place.id === 'neurealm' && <button className={`${css.primary} ${css.special}`} onClick={() => door(true)}>{c.enter}</button>}
+                                {place.id === 'temple' && (
+                                    <>
+                                        <button className={`${css.primary} ${css.special}`} aria-pressed={sky.festival} onClick={() => { change({ festival: !sky.festival }); look(sky.festival ? null : 'hill'); }}>{sky.festival ? c.festivalOff : c.festival}</button>
+                                        {sky.festival && <p>{c.festivalLine}</p>}
+                                    </>
+                                )}
                                 <div className={css.looks} role="group" aria-label={c.look}>
                                     {place.pois.map((p) => (
                                         <button key={p.id} aria-pressed={poi === p.id} onClick={() => look(poi === p.id ? null : p.id)}>{p.name}</button>
@@ -311,7 +415,7 @@ export function World() {
                                     <>
                                         <h4>{c.awards}</h4>
                                         <p>{c.awardsLine}</p>
-                                        <ul>{t.awards.map((a) => <li key={a.id} className={css.award}><Seal /><strong>{a.title}</strong><span>{a.issuer}</span><small>{a.date}</small><p>{a.description}</p></li>)}</ul>
+                                        <Awards list={t.awards} />
                                     </>
                                 )}
                             </div>

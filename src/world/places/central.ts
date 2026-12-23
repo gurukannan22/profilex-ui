@@ -355,7 +355,7 @@ export function buildCentral(lite: boolean): Place {
         }
         for (const f of data) if (f.k === 'h' && ['trunk', 'primary', 'secondary'].includes(f.h ?? '')) { line(f.p); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 0.3; c.setLineDash([3, 4]); c.stroke(); c.setLineDash([]); }
         for (const f of trackLines) { line(f.p); c.strokeStyle = '#7f776c'; c.lineWidth = 4.2; c.stroke(); }
-    }));
+    }, lamps.map(([x, , z]) => [x, z])));
 
     group.add(walls.build(brick), trim.build(plain), steel.build(metal), blocks.build(city), shed.build(metal), aTrim.build(), aGlass.build(), coaches.build(), tree.build());
     detail.add(dentil.build(), rod.build(), sleeper.build(), rail.build(), car.build(), auto.build(), bus.build(), person.build(), palm.build());

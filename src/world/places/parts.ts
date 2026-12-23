@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ColorLike, Feature, Geo, Inst, M, Place, UNIT_BOX, UNIT_CYL, V2, distToLine, groundDisc, inside, palmTemplate, personTemplate, rectOf, rng, shrubTemplate, span, surface, treeTemplate } from '../kit';
+import { ColorLike, Feature, Geo, Inst, M, Place, UNIT_BOX, UNIT_CYL, V2, V3, distToLine, groundDisc, inside, lights, palmTemplate, personTemplate, rectOf, rng, shared, shrubTemplate, span, surface, treeTemplate } from '../kit';
 import { autoTemplate, bikeTemplate, busTemplate, carTemplate } from '../vehicles';
 
 /**
@@ -245,9 +245,11 @@ export class Site {
         }
         const t = new THREE.CanvasTexture(cv);
         t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-        const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 });
+        const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.7, emissive: '#fff', emissiveMap: t, emissiveIntensity: 0 });
         for (const back of both ? [false, true] : [false]) {
             const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+            // Name boards are lit after dark.
+            mesh.onBeforeRender = () => { mat.emissiveIntensity = shared.uNight.value * 0.4; };
             mesh.matrixAutoUpdate = false;
             mesh.matrix.copy(m).multiply(back ? M(0, 0, -0.1, Math.PI) : M(0, 0, 0.1));
             this.detail.add(mesh);
@@ -425,7 +427,29 @@ export class Site {
             for (const { p, w } of this.ways) { line(p); c.strokeStyle = dirt && w < 5 ? '#c7a77c' : '#cbb893'; c.lineWidth = w + 2.4; c.stroke(); }
             for (const { p, w } of this.ways) { line(p); c.strokeStyle = w < 4.5 ? (dirt ? '#b9a184' : '#a39c90') : '#55575a'; c.lineWidth = w; c.stroke(); if (w >= 7) { c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 0.25; c.setLineDash([3, 5]); c.stroke(); c.setLineDash([]); } }
             for (const k of this.keep) if (k.pad) { line(k.p, true); c.strokeStyle = 'rgba(60,45,20,.16)'; c.lineWidth = 3; c.stroke(); }
-        }));
+        }, this.lamps()));
+    }
+
+    /** Street lamps along the wider roads, lit after dark. Returns where they shine. */
+    private lamps(): V2[] {
+        const heads: V3[] = [];
+        for (const { p, w } of this.ways) {
+            if (w < 4) continue;
+            let next = 10, side = 1;
+            for (let i = 0; i < p.length - 1; i++) {
+                const [a, b] = [p[i], p[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / len, nz = (b[0] - a[0]) / len;
+                for (; next < len; next += 30, side = -side) {
+                    const x = a[0] + ((b[0] - a[0]) * next) / len, z = a[1] + ((b[1] - a[1]) * next) / len, o = (w / 2 + 0.9) * side;
+                    const foot: V2 = [x + nx * o, z + nz * o], head: V3 = [x + nx * o * 0.6, 6.6, z + nz * o * 0.6];
+                    if (Math.hypot(...foot) > this.R - 14 || heads.some((q) => Math.hypot(q[0] - head[0], q[2] - head[2]) < 14) || !this.free(foot, 0.4)) continue;
+                    this.rod.push(span([foot[0], 0, foot[1]], [foot[0], 6.4, foot[1]], 0.07), '#8f979b'); this.rod.push(span([foot[0], 6.4, foot[1]], head, 0.05), '#8f979b');
+                    heads.push(head);
+                }
+                next -= len;
+            }
+        }
+        if (heads.length) this.group.add(lights(heads, '#ffcf8e', 0.7));
+        return heads.map(([x, , z]) => [x, z]);
     }
 
     /** Sets the moving traffic on its way: returns the per-frame update. */
