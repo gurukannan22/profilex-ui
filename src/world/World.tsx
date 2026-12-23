@@ -172,6 +172,8 @@ export function World() {
     useEffect(() => {
         const key = (e: KeyboardEvent) => {
             if (e.altKey || e.ctrlKey || e.metaKey) return;
+            // Arrow keys belong to the time choices while one of them has focus.
+            if (e.key.startsWith('Arrow') && e.target instanceof HTMLInputElement) return;
             if (e.key === 'ArrowRight') go(stop + 1);
             else if (e.key === 'ArrowLeft') go(stop - 1);
             else if (e.key === 'Escape') { if (riding) engine.current?.hurry(); else if (menu) setMenu(false); else if (thing) touch(null); else if (inside) door(false); else if (poi) { setPoi(null); engine.current?.look(null); } }

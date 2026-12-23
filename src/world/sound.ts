@@ -27,6 +27,8 @@ export function createSound() {
     const fade = (g: GainNode, to: number, time = 0.6) => { if (ctx) g.gain.setTargetAtTime(to, ctx.currentTime, time / 3); };
     /** One note with a shaped envelope; `wetness` sends it to the open-air tail as well. */
     const note = (type: OscillatorType, freq: number, at: number, peak: number, rise: number, hold: number, fall: number, wetness = 0.5, cut = 0) => {
+        // The clock stands still in a hidden tab, so notes made there would all sound at once later.
+        if (document.hidden) return;
         const c = ctx!, o = c.createOscillator(), g = c.createGain();
         o.type = type; o.frequency.value = freq;
         g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(peak, at + rise); g.gain.setValueAtTime(peak, at + rise + hold); g.gain.exponentialRampToValueAtTime(0.0001, at + rise + hold + fall);
@@ -51,7 +53,7 @@ export function createSound() {
     const hush = () => { clearTimeout(talk); if ('speechSynthesis' in window) speechSynthesis.cancel(); };
     /** Station chime, then the words if the device has a voice for them. */
     const announce = (ta: string, en: string, lang: 'en' | 'ta') => {
-        if (!on || !ctx) return;
+        if (!on || !ctx || document.hidden) return;
         hush();
         chime(ctx.currentTime + 0.05);
         if (!('speechSynthesis' in window)) return;
