@@ -511,7 +511,7 @@ export async function createWorld(canvas: HTMLCanvasElement, hooks: Hooks) {
         }
         frame(dt, clock);
     };
-    const visibility = () => { if (document.hidden) { running = false; cancelAnimationFrame(raf); } else if (!running) { running = true; last = performance.now(); raf = requestAnimationFrame(loop); } };
+    const visibility = () => { if (document.hidden) { running = false; cancelAnimationFrame(raf); } else if (!running) { running = true; sinceSky = Infinity; last = performance.now(); raf = requestAnimationFrame(loop); } };
     document.addEventListener('visibilitychange', visibility);
 
     hooks.onProgress(total, total);
